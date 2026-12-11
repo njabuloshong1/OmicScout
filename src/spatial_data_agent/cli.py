@@ -201,8 +201,8 @@ def _print_paper(i, p) -> None:
 def cmd_papers(args) -> int:
     from . import papers as P
     cat = _catalog(args)
-    res = P.search(args.request, limit=args.limit, oa_only=args.oa_only, sort=args.sort,
-                   sources=tuple(args.sources) if args.sources else ("europepmc", "openalex"))
+    res = P.search(args.request or "", limit=args.limit, oa_only=args.oa_only, sort=args.sort, author=args.author,
+                   sources=tuple(args.sources) if args.sources else P.DEFAULT_PAPER_SOURCES)
     for name, err in res.errors.items():
         print(f"  ! {name} unavailable: {err[:160]}", file=sys.stderr)
     folder = Path(args.dest) if args.dest else cat.papers_dir
@@ -237,7 +237,7 @@ def cmd_paper(args) -> int:
     from . import papers as P
     from .agent import Agent
     cat = _catalog(args)
-    p = cat.get_paper(args.id) or P.lookup(args.id)
+    p = cat.get_paper(args.id) or P.lookup_any(args.id)
     if not p:
         print(f"No paper found for '{args.id}'.", file=sys.stderr)
         return 1
@@ -372,12 +372,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("text", nargs="?", help="filter by title or id")
     sp.set_defaults(func=cmd_catalog)
 
-    sp = sub.add_parser("papers", help="search research articles (Europe PMC + OpenAlex)")
-    sp.add_argument("request", help='e.g. "Xenium cell type annotation benchmark"')
+    sp = sub.add_parser("papers", help="search research articles (Europe PMC, OpenAlex, Crossref)")
+    sp.add_argument("request", nargs="?", default="",
+                    help='topic, a DOI/PMID, or "topic by Surname", e.g. "data hiding by Shongwe"')
+    sp.add_argument("--author", help="only papers by this author (surname works best)")
     sp.add_argument("--limit", type=int, default=20)
     sp.add_argument("--oa-only", action="store_true", help="only open-access papers")
     sp.add_argument("--sort", choices=["relevance", "cited", "recent"], default="relevance")
-    sp.add_argument("--sources", type=lambda s: s.split(","), help="europepmc,openalex")
+    sp.add_argument("--sources", type=lambda s: s.split(","), help="europepmc,openalex,crossref")
     sp.add_argument("--download", action="store_true", help="download the open-access PDFs")
     sp.add_argument("--dest", help="PDF folder (default <home>/papers)")
     sp.add_argument("--bib", help="write a BibTeX file")

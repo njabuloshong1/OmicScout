@@ -48,11 +48,14 @@ A spatial request that also mentions scRNA-seq ("Xenium lung with a matched scRN
 ```bash
 sda papers "cell type annotation spatial transcriptomics" --sort cited
 sda papers "Xenium lung cancer" --oa-only --download --bib references.bib
+sda papers "data hiding by Shongwe" --sort recent  # author filter (or --author Shongwe)
+sda papers 10.1109/xxxx                           # look up one paper by DOI or PMID
 sda paper 10.1038/s41467-024-xxxx --datasets      # data a paper deposited or used
 sda links GEO:GSE250346                           # papers that describe or cite a dataset
 ```
 
-- Searches **Europe PMC** (PubMed plus open-access full text) and **OpenAlex** together, merging duplicates by DOI and PMID. Sort by relevance, citations or year.
+- Searches **Europe PMC** (PubMed plus open-access full text), **OpenAlex** and **Crossref** together, merging duplicates by DOI and PMID. Sort by relevance, citations or year. Crossref lists a paper as soon as its DOI is registered and covers engineering and computer-science venues (IEEE, ACM, Springer, Elsevier) that Europe PMC lacks.
+- **Author search:** end the request with "by Surname" or use `--author` (the Author box in the browser). Plain topic search does not match author names in OpenAlex, so use the author filter to find a specific person's papers.
 - `--download` saves **only legal open-access PDFs** (from PubMed Central/Europe PMC, publisher open-access copies, and Unpaywall when `SDA_EMAIL` is set). Each file is checked to be a real PDF, not a login page. Paywalled papers are listed with a link to open through your library.
 - Exports BibTeX (`--bib`) and RIS (`--ris`) for Zotero, EndNote or Mendeley.
 - **Paper to data:** finds GEO, ArrayExpress, SRA, Zenodo, Figshare, Dryad and CELLxGENE accessions in the abstract and, for open-access papers, in the full text (Europe PMC's text mining). GEO and Zenodo datasets it finds go straight into your catalog, ready for `sda download`.

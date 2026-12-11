@@ -67,14 +67,14 @@ class App:
     def papers(self, params: Dict[str, str]) -> Dict[str, Any]:
         from .. import papers as P
         res = P.search(params.get("q", ""), limit=int(params.get("limit", 20)), oa_only=params.get("oa") == "1",
-                       sort=params.get("sort", "relevance"))
+                       sort=params.get("sort", "relevance"), author=params.get("author") or None)
         for p in res.papers:
             self.catalog.save_paper(p)
         return {"query": res.query, "errors": res.errors, "papers": [p.to_dict() for p in res.papers]}
 
     def paper_datasets(self, key: str) -> Dict[str, Any]:
         from .. import papers as P
-        p = self.catalog.get_paper(key) or P.lookup(key)
+        p = self.catalog.get_paper(key) or P.lookup_any(key)
         if not p:
             raise KeyError(key)
         acc = P.datasets_for_paper(p)
@@ -90,7 +90,7 @@ class App:
 
     def paper_download(self, body: Dict[str, Any]) -> Dict[str, Any]:
         from .. import papers as P
-        p = self.catalog.get_paper(body["key"]) or P.lookup(body["key"])
+        p = self.catalog.get_paper(body["key"]) or P.lookup_any(body["key"])
         if not p:
             raise KeyError(body["key"])
         log: list = []

@@ -96,13 +96,14 @@
 
   <section id="tab-papers" class="hidden">
     <div class="search">
-      <input id="pq" placeholder="e.g. cell type annotation spatial transcriptomics benchmark">
+      <input id="pq" placeholder="Topic, title words or a DOI, e.g. reversible data hiding">
+      <input id="pauthor" placeholder="Author (surname)" style="max-width:190px;padding:12px 14px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)">
       <button class="primary" id="pgo">Search papers</button>
     </div>
     <div class="opts">
       <label><input type="checkbox" id="poa"> Open access only</label>
       <label>Sort <select id="psort"><option value="relevance">relevance</option><option value="cited">most cited</option><option value="recent">newest</option></select></label>
-      <span>Europe PMC + OpenAlex · only legal open-access PDFs are downloaded</span>
+      <span>Europe PMC + OpenAlex + Crossref · only legal open-access PDFs are downloaded</span>
     </div>
     <div id="pstatus"></div>
     <div id="presults"></div>
@@ -285,10 +286,10 @@ function wirePapers(root) {
 }
 let lastPapers = [];
 async function searchPapers() {
-  const q = $("#pq").value.trim(); if (!q) return;
-  $("#pstatus").innerHTML = `<p><span class="spinner"></span> Searching Europe PMC and OpenAlex…</p>`; $("#presults").innerHTML = "";
+  const q = $("#pq").value.trim(), au = $("#pauthor").value.trim(); if (!q && !au) return;
+  $("#pstatus").innerHTML = `<p><span class="spinner"></span> Searching Europe PMC, OpenAlex and Crossref…</p>`; $("#presults").innerHTML = "";
   try {
-    const d = await api(`/api/papers?q=${encodeURIComponent(q)}&oa=${$("#poa").checked?1:0}&sort=${$("#psort").value}`);
+    const d = await api(`/api/papers?q=${encodeURIComponent(q)}&author=${encodeURIComponent(au)}&oa=${$("#poa").checked?1:0}&sort=${$("#psort").value}`);
     lastPapers = d.papers;
     const errs = Object.entries(d.errors).map(([k,v]) => `<div class="warn">${esc(k)} unavailable: ${esc(v)}</div>`).join("");
     $("#pstatus").innerHTML = `<div class="understood">Searched for: <b>${esc(d.query)}</b> · ${d.papers.length} papers
@@ -297,7 +298,7 @@ async function searchPapers() {
     wirePapers($("#presults"));
   } catch (e) { $("#pstatus").innerHTML = `<div class="warn">Search failed: ${esc(e.message)}</div>`; }
 }
-$("#pgo").onclick = searchPapers; $("#pq").onkeydown = e => { if (e.key === "Enter") searchPapers(); };
+$("#pgo").onclick = searchPapers; $("#pq").onkeydown = $("#pauthor").onkeydown = e => { if (e.key === "Enter") searchPapers(); };
 
 $("#lgo").onclick = async () => {
   const path = $("#lpath").value.trim(); if (!path) return;

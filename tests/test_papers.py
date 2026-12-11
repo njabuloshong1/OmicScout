@@ -30,11 +30,28 @@ OPENALEX = {"results": [
      "abstract_inverted_index": {"spatial": [0], "atlas": [1]}}]}
 
 
+CROSSREF = {"message": {"items": [
+    {"DOI": "10.1109/TIFS.2026.0001", "type": "journal-article", "title": ["Reversible data hiding in encrypted images"],
+     "author": [{"given": "Njabulo Sinethemba", "family": "Shongwe"}, {"given": "A", "family": "Lee"}],
+     "container-title": ["IEEE Transactions on Information Forensics and Security"],
+     "published": {"date-parts": [[2026, 11]]}, "is-referenced-by-count": 0, "URL": "https://doi.org/10.1109/TIFS.2026.0001",
+     "abstract": "<jats:p>We propose a scheme.</jats:p>"},
+    {"DOI": "10.1000/near-miss", "type": "journal-article", "title": ["Unrelated data hiding work"],
+     "author": [{"given": "B", "family": "Smith"}], "container-title": ["J"], "published": {"date-parts": [[2020]]}},
+    {"DOI": "10.1000/peer", "type": "peer-review", "title": ["Review of x"]}]}}
+
+
 @pytest.fixture
 def fake_api(monkeypatch):
     def get_json(url, **kw):
         if "europepmc/webservices" in url:
             return EPMC
+        if "api.crossref.org/works/" in url:
+            return {"message": CROSSREF["message"]["items"][0]}
+        if "crossref" in url:
+            return CROSSREF
+        if "openalex.org/works/doi:" in url:
+            raise http.HttpError(url, 404, "HTTP error")
         if "openalex" in url:
             return OPENALEX
         if "annotations_api" in url:
@@ -107,4 +124,29 @@ def test_catalog_and_cli(fake_api, tmp_path, capsys):
     assert "@article" in (tmp_path / "r.bib").read_text()
     cat = Catalog(tmp_path)
     assert cat.get_paper("10.1038/s41467-024-0001").title.startswith("Benchmarking")
-    assert len(cat.list_papers()) == 3
+    assert len(cat.list_papers()) == 5  # 3 from Europe PMC/OpenAlex + 2 from Crossref (peer reviews dropped)
+
+
+def test_author_search_and_crossref(fake_api, monkeypatch):
+    seen = []
+    real = http.get_json
+    monkeypatch.setattr(http, "get_json", lambda url, **kw: seen.append((url, kw.get("params", {}))) or real(url, **kw))
+    res = P.search("reversible data hiding by Njabulo Shongwe", sort="recent")
+    assert res.query == "reversible data hiding (author: Njabulo Shongwe)"
+    assert [p.title for p in res.papers][0] == "Reversible data hiding in encrypted images"
+    assert all(any("shongwe" in a.lower() for a in p.authors) for p in res.papers)  # near misses removed
+    top = res.papers[0]
+    assert top.year == 2026 and top.journal.startswith("IEEE") and top.abstract == "We propose a scheme."
+    params = {u.split("/")[2]: p for u, p in seen}
+    assert params["api.crossref.org"]["query.author"] == "Njabulo Shongwe"
+    assert params["api.openalex.org"]["filter"] == "raw_author_name.search:Njabulo Shongwe"
+    assert 'AUTH:"Shongwe"' in params["www.ebi.ac.uk"]["query"]
+    only_author = P.search("", author="Shongwe")
+    assert only_author.papers and "search" not in [k for u, p in seen[-3:] for k in p if "openalex" in u]
+
+
+def test_doi_lookup_falls_back(fake_api, monkeypatch):
+    # Europe PMC has no record for an IEEE DOI -> OpenAlex 404 -> Crossref answers
+    monkeypatch.setattr(P, "lookup", lambda ident: None)
+    res = P.search("https://doi.org/10.1109/TIFS.2026.0001")
+    assert [p.doi for p in res.papers] == ["10.1109/tifs.2026.0001"] and res.papers[0].found_in == ["Crossref"]

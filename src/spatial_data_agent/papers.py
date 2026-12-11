@@ -5,6 +5,8 @@ Sources (all free, no key):
 * Europe PMC  - PubMed abstracts + open-access full text; also text-mined accession
                 numbers (GSE..., E-MTAB-...) so a paper can be linked to its data.
 * OpenAlex    - broad scholarly index with citation counts and open-access locations.
+* Crossref    - every paper with a DOI, listed as soon as it is published; best
+                for engineering and computer-science venues (IEEE, ACM, Springer...).
 * Unpaywall   - finds a legal open-access PDF for a DOI (needs ``SDA_EMAIL``).
 
 Only legally open-access PDFs are downloaded. Paywalled papers are listed with
@@ -19,7 +21,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from . import http
 from .models import Dataset
@@ -28,6 +30,7 @@ EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 EPMC_ANNOT = "https://www.ebi.ac.uk/europepmc/annotations_api/annotationsByArticleIds"
 OPENALEX = "https://api.openalex.org/works"
 UNPAYWALL = "https://api.unpaywall.org/v2/"
+CROSSREF = "https://api.crossref.org/works"
 
 ACCESSION_PATTERNS = {
     "GEO": r"\bGSE\d{3,7}\b",
@@ -144,8 +147,14 @@ def _epmc_paper(r: dict) -> Paper:
     return p
 
 
-def search_europepmc(query: str, limit: int = 25, oa_only: bool = False) -> List[Paper]:
-    q = query + (" AND OPEN_ACCESS:y" if oa_only else "")
+def search_europepmc(query: str, limit: int = 25, oa_only: bool = False,
+                     author: Optional[str] = None) -> List[Paper]:
+    parts = [query] if query else []
+    if author:
+        parts.append(f'AUTH:"{surname(author) if " " in author.strip() else author}"')
+    if oa_only:
+        parts.append("OPEN_ACCESS:y")
+    q = " AND ".join(f"({x})" if " " in x and not x.startswith("AUTH") else x for x in parts)
     data = http.get_json(EPMC, params={"query": q, "format": "json", "resultType": "core", "pageSize": limit})
     return [_epmc_paper(r) for r in data.get("resultList", {}).get("result", [])]
 
@@ -223,12 +232,94 @@ def _openalex_paper(w: dict) -> Paper:
     return p
 
 
-def search_openalex(query: str, limit: int = 25, oa_only: bool = False) -> List[Paper]:
-    params = {"search": query, "per-page": min(limit, 200), "mailto": os.environ.get("SDA_EMAIL")}
+def search_openalex(query: str, limit: int = 25, oa_only: bool = False,
+                    author: Optional[str] = None) -> List[Paper]:
+    params = {"per-page": min(limit, 200), "mailto": os.environ.get("SDA_EMAIL")}
+    if query:
+        params["search"] = query  # matches titles, abstracts and full text, but not author names
+    filters = []
+    if author:
+        filters.append(f"raw_author_name.search:{author}")
     if oa_only:
-        params["filter"] = "is_oa:true"
+        filters.append("is_oa:true")
+    if filters:
+        params["filter"] = ",".join(filters)
     data = http.get_json(OPENALEX, params=params)
     return [_openalex_paper(w) for w in data.get("results", [])]
+
+
+# ---------------------------------------------------------------- Crossref
+
+def _crossref_paper(it: dict) -> Paper:
+    doi = (it.get("DOI") or "").lower() or None
+    year = None
+    for key in ("published", "published-print", "published-online", "issued", "created"):
+        parts = ((it.get(key) or {}).get("date-parts") or [[None]])[0]
+        if parts and parts[0]:
+            year = int(parts[0])
+            break
+    authors = []
+    for a in it.get("author") or []:
+        name = " ".join(x for x in (a.get("given"), a.get("family")) if x) or a.get("name", "")
+        if name:
+            authors.append(name)
+    pdfs = [l["URL"] for l in it.get("link") or [] if l.get("content-type") == "application/pdf" and l.get("URL")]
+    title = (it.get("title") or [""])[0]
+    p = Paper(title=re.sub(r"<[^>]+>", "", title), year=year, authors=authors,
+              journal=(it.get("container-title") or [""])[0], doi=doi,
+              abstract=re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", it.get("abstract") or "")).strip(),
+              url=it.get("URL") or (f"https://doi.org/{doi}" if doi else ""),
+              pdf_urls=pdfs, cited_by=it.get("is-referenced-by-count"), found_in=["Crossref"])
+    p.accessions = find_accessions(p.abstract)
+    return p
+
+
+def search_crossref(query: str, limit: int = 25, oa_only: bool = False,
+                    author: Optional[str] = None) -> List[Paper]:
+    params = {"rows": min(limit, 100), "mailto": os.environ.get("SDA_EMAIL"),
+              "select": "DOI,title,author,container-title,published,published-print,published-online,issued,"
+                        "created,abstract,URL,link,is-referenced-by-count,type"}
+    if query:
+        params["query.bibliographic"] = query
+    if author:
+        params["query.author"] = author
+    data = http.get_json(CROSSREF, params=params)
+    items = (data.get("message") or {}).get("items", [])
+    return [_crossref_paper(it) for it in items if it.get("type") not in ("component", "peer-review", "dataset")]
+
+
+def lookup_any(identifier: str) -> Optional[Paper]:
+    """A paper by DOI, PMID or PMCID: Europe PMC first, then OpenAlex, then Crossref."""
+    ident = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:)", "", identifier.strip(), flags=re.IGNORECASE)
+    try:
+        p = lookup(ident)
+        if p:
+            return p
+    except http.HttpError:
+        pass
+    if not ident.startswith("10."):
+        return None
+    try:
+        return _openalex_paper(http.get_json(f"{OPENALEX}/doi:{ident}", params={"mailto": os.environ.get("SDA_EMAIL")}))
+    except http.HttpError:
+        pass
+    try:
+        return _crossref_paper(http.get_json(f"{CROSSREF}/{urllib.parse.quote(ident)}").get("message", {}))
+    except http.HttpError:
+        return None
+
+
+def _fold(text: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).lower()
+
+
+def split_author(text: str) -> Tuple[str, Optional[str]]:
+    """'data hiding by Shongwe' -> ('data hiding', 'Shongwe')."""
+    m = re.search(r"\b(?:by|author:?)\s+([A-Z][\w'\-\.]+(?:\s+[A-Z][\w'\-\.]*){0,3})\s*$", text.strip())
+    if not m:
+        return text, None
+    return text[: m.start()].strip(), m.group(1).strip()
 
 
 def unpaywall_pdf(doi: str) -> Optional[str]:
@@ -252,14 +343,27 @@ class PaperSearch:
     errors: Dict[str, str] = field(default_factory=dict)
 
 
-def search(text: str, limit: int = 25, oa_only: bool = False, sources=("europepmc", "openalex"),
-           sort: str = "relevance") -> PaperSearch:
-    query = clean_query(text)
-    funcs = {"europepmc": search_europepmc, "openalex": search_openalex}
-    res = PaperSearch(query=query, papers=[])
+DEFAULT_PAPER_SOURCES = ("europepmc", "openalex", "crossref")
+
+
+def search(text: str, limit: int = 25, oa_only: bool = False, sources=DEFAULT_PAPER_SOURCES,
+           sort: str = "relevance", author: Optional[str] = None) -> PaperSearch:
+    """Search papers. ``author`` (or "... by Surname" at the end of the text) filters by author."""
+    stripped = text.strip()
+    if re.match(r"^(https?://(dx\.)?doi\.org/|doi:)?10\.\d{4,9}/\S+$", stripped, flags=re.IGNORECASE) or \
+            re.fullmatch(r"(pmid:)?\d{6,9}|pmc\d+", stripped, flags=re.IGNORECASE):
+        p = lookup_any(stripped)
+        return PaperSearch(query=stripped, papers=[p] if p else [],
+                           errors={} if p else {"lookup": "No paper found for this identifier."})
+    if author is None:
+        stripped, author = split_author(stripped)
+    query = clean_query(stripped) if stripped else ""
+    funcs = {"europepmc": search_europepmc, "openalex": search_openalex, "crossref": search_crossref}
+    label = query + (f" (author: {author})" if author else "")
+    res = PaperSearch(query=label, papers=[])
     by_source: Dict[str, List[Paper]] = {}
     with ThreadPoolExecutor(max_workers=len(sources)) as pool:
-        futs = {pool.submit(funcs[s], query, limit, oa_only): s for s in sources}
+        futs = {pool.submit(funcs[s], query, limit, oa_only, author): s for s in sources}
         for f in as_completed(futs):
             try:
                 by_source[futs[f]] = f.result()
@@ -284,6 +388,10 @@ def search(text: str, limit: int = 25, oa_only: bool = False, sources=("europepm
                 target = p
             for k in ids or [p.key]:
                 index[k] = target
+    if author:
+        # Relevance-ranked sources (Crossref) also return near matches: keep only real author hits.
+        want = _fold(surname(author) if " " in author.strip() else author)
+        papers = [p for p in papers if any(want in _fold(a) for a in p.authors)]
     if oa_only:
         papers = [p for p in papers if p.open_access or p.pdf_urls]
     if sort == "cited":
@@ -355,7 +463,7 @@ def papers_for_dataset(ds: Dataset, limit: int = 10) -> List[Paper]:
     out: Dict[str, Paper] = {}
     for ident in ds.publications:
         try:
-            p = lookup(ident.replace("PMID:", ""))
+            p = lookup_any(ident.replace("PMID:", ""))
         except http.HttpError:
             p = None
         if p:

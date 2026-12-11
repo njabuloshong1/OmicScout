@@ -22,7 +22,7 @@ def test_cellxgene_live():
     assert hits and hits[0].files and hits[0].get("annotations")
 
 
-@pytest.mark.parametrize("source", ["europepmc", "openalex"])
+@pytest.mark.parametrize("source", ["europepmc", "openalex", "crossref"])
 def test_papers_live(source):
     from spatial_data_agent import papers
     res = papers.search("Xenium cell type annotation", limit=5, sources=(source,))
@@ -35,3 +35,9 @@ def test_st_atlas_live():
     [src] = get_sources(["atlas"])
     hits = src.search(parse_query("human lung Xenium"), limit=5)
     assert hits and hits[0].get("platform")
+
+
+def test_author_search_live():
+    from spatial_data_agent import papers
+    res = papers.search("", author="Shongwe", limit=10, sources=("openalex", "crossref"))
+    assert res.papers, res.errors
