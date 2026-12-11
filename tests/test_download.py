@@ -100,3 +100,32 @@ def test_safe_extraction(tmp_path):
 def test_safe_name():
     assert dl.safe_name("../../etc/passwd") == "etc/passwd"
     assert dl.safe_name('a:b*?.h5') == "a_b__.h5"
+
+
+def test_http_retries_busy_server(tmp_path):
+    from http.server import BaseHTTPRequestHandler
+    from spatial_data_agent import http as H
+    calls = []
+
+    class Busy(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            calls.append(1)
+            if len(calls) < 2:
+                self.send_response(503)
+                self.send_header("Retry-After", "1")
+                self.end_headers()
+                return
+            body = b'{"ok": true}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Busy)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    assert H.get_json(f"http://127.0.0.1:{httpd.server_address[1]}/") == {"ok": True}
+    httpd.shutdown()
+    assert len(calls) == 2

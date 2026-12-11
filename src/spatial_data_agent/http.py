@@ -53,7 +53,7 @@ def request(
     data: Optional[bytes] = None,
     headers: Optional[Dict[str, str]] = None,
     timeout: float = DEFAULT_TIMEOUT,
-    retries: int = 3,
+    retries: int = 4,
 ) -> bytes:
     if params:
         clean = {k: v for k, v in params.items() if v is not None}
@@ -70,7 +70,12 @@ def request(
         except urllib.error.HTTPError as exc:
             last_exc = exc
             if exc.code in (429, 500, 502, 503, 504) and attempt < retries - 1:
-                time.sleep(1.5 * (attempt + 1))
+                # Busy or briefly down: wait as the server asks, otherwise back off 2, 4, 8 s.
+                wait = 2.0 ** (attempt + 1)
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                if retry_after and retry_after.strip().isdigit():
+                    wait = min(float(retry_after), 30.0)
+                time.sleep(wait)
                 continue
             raise HttpError(url, exc.code, "HTTP error") from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:

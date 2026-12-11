@@ -22,11 +22,13 @@ def test_cellxgene_live():
     assert hits and hits[0].files and hits[0].get("annotations")
 
 
-def test_papers_live():
+@pytest.mark.parametrize("source", ["europepmc", "openalex"])
+def test_papers_live(source):
     from spatial_data_agent import papers
-    res = papers.search("Xenium cell type annotation", limit=5)
-    assert res.papers, res.errors
-    assert not res.errors, res.errors
+    res = papers.search("Xenium cell type annotation", limit=5, sources=(source,))
+    if any(code in str(res.errors) for code in ("(502)", "(503)", "(504)")):
+        pytest.skip(f"{source} is temporarily unavailable: {res.errors}")
+    assert res.papers and not res.errors, res.errors
 
 
 def test_st_atlas_live():
