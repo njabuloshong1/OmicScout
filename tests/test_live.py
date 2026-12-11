@@ -27,3 +27,9 @@ def test_papers_live():
     res = papers.search("Xenium cell type annotation", limit=5)
     assert res.papers, res.errors
     assert not res.errors, res.errors
+
+
+def test_st_atlas_live():
+    [src] = get_sources(["atlas"])
+    hits = src.search(parse_query("human lung Xenium"), limit=5)
+    assert hits and hits[0].get("platform")

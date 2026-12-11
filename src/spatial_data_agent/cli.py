@@ -323,7 +323,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--limit", type=int, default=20, help="records per repository (default 20)")
         sp.add_argument("--show", type=int, default=15, help="results to print (default 15)")
         sp.add_argument("--sources", type=lambda s: s.split(","),
-                        help="comma list: geo,zenodo,figshare,biostudies,dryad,cellxgene,vendor")
+                        help="comma list: geo,zenodo,figshare,biostudies,dryad,cellxgene,atlas,vendor")
         sp.add_argument("--no-llm", action="store_true", help="never call an LLM, even if an API key is set")
         sp.add_argument("--mode", choices=["spatial", "single-cell"],
                         help="force the data type (default: read from the request)")

@@ -9,7 +9,7 @@ src/spatial_data_agent/
   query.py       plain-language request -> structured Query (rule-based)
   llm.py         optional LLM refinement, validated against vocab.py
   vocab.py       platforms, species, tissues, conditions and their synonyms
-  sources/       one module per repository (GEO, Zenodo, Figshare, BioStudies, Dryad, CELLxGENE, vendor portals)
+  sources/       one module per repository (GEO, Zenodo, Figshare, BioStudies, Dryad, CELLxGENE, ST Atlas, vendor portals)
   papers.py      Europe PMC + OpenAlex search, open-access PDFs (Unpaywall), BibTeX/RIS, paper <-> dataset links
   infer.py       metadata guessed from text and file names (always "inferred")
   rank.py        scoring with a human-readable reason for every point

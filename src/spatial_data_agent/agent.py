@@ -68,6 +68,7 @@ class Agent:
         for ds in found:
             apply_text_inference(ds)
             self.catalog.merge_known(ds)  # reuse facts verified in earlier sessions
+        found = self._merge_atlas(found)
         ranked = rank(found, q)
 
         if list_files:
@@ -134,6 +135,28 @@ class Agent:
             for k in keys:
                 seen[k] = ds
             out.append(ds)
+        return out
+
+    @staticmethod
+    def _merge_atlas(items: List[Dataset]) -> List[Dataset]:
+        """Fold ST Atlas curation into the GEO/Zenodo record it describes instead of listing it twice."""
+        from .sources.statlas import linked_uids
+        by_uid = {d.uid: d for d in items}
+        out = []
+        for ds in items:
+            if ds.source != "ST Atlas":
+                out.append(ds)
+                continue
+            targets = [by_uid[u] for u in linked_uids(ds) if u in by_uid]
+            if not targets:
+                out.append(ds)
+                continue
+            for t in targets:
+                for key, ev in ds.metadata.items():
+                    t.set(key, ev.value, ev.status, ev.note)
+                t.extra["atlas_id"] = ds.accession
+                t.publications += [p for p in ds.publications if p not in t.publications]
+                t.warnings.append(f"Curated in the Spatial Transcriptomics Data Atlas as {ds.accession}.")
         return out
 
     @staticmethod
