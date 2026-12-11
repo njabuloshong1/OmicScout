@@ -11,7 +11,7 @@ from typing import Iterable, List, Optional, Set
 from .models import INFERRED, REPORTED, VERIFIED, Dataset, human_size
 from .query import Query
 
-WEIGHTS = {"platform": 4.0, "species": 2.0, "tissue": 2.0, "disease": 2.0, "genes": 3.0,
+WEIGHTS = {"modality": 3.0, "platform": 4.0, "species": 2.0, "tissue": 2.0, "disease": 2.0, "genes": 3.0,
            "cells": 1.5, "annotations": 2.5, "reference": 1.5, "preservation": 1.0, "keyword": 1.0}
 STRENGTH = {VERIFIED: 1.0, REPORTED: 0.9, INFERRED: 0.6}
 
@@ -45,6 +45,14 @@ def score(ds: Dataset, q: Query) -> None:
         ds.score += pts
         tag = f" ({status})" if status else ""
         ds.reasons.append(f"{'+' if pts >= 0 else '-'} {label}{tag}")
+
+    have_mod = _as_set(ds.get("modality"))
+    if have_mod:
+        st = ds.status("modality")
+        if q.modality in have_mod:
+            award("modality", st, f"{q.modality} data")
+        else:
+            award("modality", st, f"{'/'.join(sorted(have_mod))} data, not {q.modality}", -1)
 
     if q.platforms:
         have, st = _platforms(ds)

@@ -1,9 +1,11 @@
 # Spatial Data Agent
 
-Describe the spatial transcriptomics data you need in plain language. The agent searches public repositories, ranks what it finds, downloads what you choose and reports what is actually inside the files.
+Describe the spatial transcriptomics data, single-cell reference or research papers you need in plain language. The agent searches public repositories, ranks what it finds, downloads what you choose and reports what is actually inside the files.
 
 ```
 sda search "human lung cancer Xenium datasets with at least 1,000 genes"
+sda search "human lung scRNA-seq reference with at least 50,000 cells"
+sda papers "cell type annotation spatial transcriptomics benchmark" --download
 sda download Zenodo:13207308 --analyze
 ```
 
@@ -12,12 +14,40 @@ It works from the command line or in your browser (`sda serve`), runs on Windows
 ## What it does
 
 1. **Understands the request.** It pulls out platform, species, tissue, condition, minimum genes or cells, whether annotations or an scRNA-seq reference are required, and FFPE versus fresh frozen. Words it doesn't recognize (a new platform name, say) are kept as search keywords.
-2. **Searches several repositories at once:** NCBI GEO, Zenodo, Figshare, EMBL-EBI BioStudies (including ArrayExpress) and Dryad. For Xenium, Visium, MERSCOPE and CosMx it also points you to the vendor's data portal (10x Genomics, Vizgen, Bruker). Those portals are browsed by hand because their downloads sit behind sign-up or license pages.
+2. **Searches several repositories at once:** NCBI GEO, Zenodo, Figshare, EMBL-EBI BioStudies (including ArrayExpress), Dryad and CZ CELLxGENE Discover. For Xenium, Visium, MERSCOPE and CosMx it also points you to the vendor's data portal (10x Genomics, Vizgen, Bruker). Those portals are browsed by hand because their downloads sit behind sign-up or license pages.
 3. **Ranks and explains.** Every result comes with the reasons for its score ("+ platform Xenium", "- only 377 genes < 1,000", "? species not stated"). It merges duplicates that share a DOI and warns when a record's title disagrees with its files (for example, a "Xenium" record that contains Visium HD archives).
 4. **Downloads safely.** Before downloading it checks total size against your limit and your free disk space. It filters files by pattern, resumes interrupted downloads, verifies checksums when the repository publishes them, extracts archives safely and never downloads the same file twice.
 5. **Inspects the files.** It recognizes Xenium, Visium, Visium HD, MERSCOPE, CosMx, `.h5ad` and 10x MTX outputs, including GEO-style sample prefixes and gzipped files. It measures cells, genes (with control probes counted separately), the gene panel, transcripts and genes per cell, sparsity, raw versus normalized values, spatial coordinates and any existing cell-type annotations.
 6. **Prepares the data for analysis.** It writes `.h5ad` files (counts in `X`, coordinates in `obsm["spatial"]`, metadata and annotations in `obs`) ready for Scanpy, Squidpy or annotation tools, plus QC figures, an optional Leiden/UMAP clustering, and a Markdown + JSON report.
 7. **Remembers.** A local catalog keeps everything you have searched, downloaded and inspected.
+
+### Single-cell references
+
+Mention scRNA-seq, snRNA-seq or single-cell (and no spatial platform) and the agent switches to single-cell mode, or force it with `--mode single-cell` or the Data type menu in the browser. In this mode:
+
+- GEO and the other repositories are searched for single-cell studies instead of spatial ones.
+- **CELLxGENE Discover** is searched as well. Every CELLxGENE dataset has curated cell-type labels (Cell Ontology), standardized tissue, disease and assay fields, and a ready `.h5ad` download, which makes it the best first stop for annotation references. The full CELLxGENE index is downloaded once and cached for a week, so the first search takes longer.
+- Asking for a "reference" means cell-type labels are required.
+- Inspection reports the cell-type composition of the best label column, reads gene symbols from `var["feature_name"]` (CELLxGENE indexes genes by Ensembl ID) and uses raw counts from `raw`/`layers["counts"]` when present. A Cell Ranger matrix with no `spatial/` folder is recognized as 10x Chromium single-cell data.
+
+A spatial request that also mentions scRNA-seq ("Xenium lung with a matched scRNA-seq reference") stays in spatial mode and treats the reference as a requirement.
+
+### Research papers
+
+```bash
+sda papers "cell type annotation spatial transcriptomics" --sort cited
+sda papers "Xenium lung cancer" --oa-only --download --bib references.bib
+sda paper 10.1038/s41467-024-xxxx --datasets      # data a paper deposited or used
+sda links GEO:GSE250346                           # papers that describe or cite a dataset
+```
+
+- Searches **Europe PMC** (PubMed plus open-access full text) and **OpenAlex** together, merging duplicates by DOI and PMID. Sort by relevance, citations or year.
+- `--download` saves **only legal open-access PDFs** (from PubMed Central/Europe PMC, publisher open-access copies, and Unpaywall when `SDA_EMAIL` is set). Each file is checked to be a real PDF, not a login page. Paywalled papers are listed with a link to open through your library.
+- Exports BibTeX (`--bib`) and RIS (`--ris`) for Zotero, EndNote or Mendeley.
+- **Paper to data:** finds GEO, ArrayExpress, SRA, Zenodo, Figshare, Dryad and CELLxGENE accessions in the abstract and, for open-access papers, in the full text (Europe PMC's text mining). GEO and Zenodo datasets it finds go straight into your catalog, ready for `sda download`.
+- **Data to paper:** for a dataset, it looks up the publication the repository links to, plus papers that mention the accession.
+
+The browser interface has a **Papers** tab with the same features, and every dataset page has a **Find papers about this dataset** button. PDFs go to `~/.spatial-data-agent/papers` (or `SDA_PAPERS_DIR`).
 
 ### Every fact carries its evidence
 
@@ -89,7 +119,7 @@ The model only interprets the request. Its answer is checked against the control
 
 ### Being polite to NCBI
 
-Set `SDA_EMAIL=you@university.edu` (NCBI asks for a contact address) and optionally `NCBI_API_KEY` for higher rate limits. The agent already throttles requests to NCBI's limits.
+Set `SDA_EMAIL=you@university.edu` (NCBI and OpenAlex ask for a contact address, and Unpaywall requires one for PDF lookups) and optionally `NCBI_API_KEY` for higher rate limits. The agent already throttles requests to NCBI's limits.
 
 ## Supported file layouts
 
@@ -100,7 +130,8 @@ Set `SDA_EMAIL=you@university.edu` (NCBI asks for a contact address) and optiona
 | Visium HD | `binned_outputs/square_XXXum/filtered_feature_bc_matrix.h5`, `spatial/tissue_positions.parquet` |
 | MERSCOPE | `cell_by_gene.csv`, `cell_metadata.csv` |
 | CosMx | `*exprMat_file.csv`, `*metadata_file.csv` |
-| AnnData | `*.h5ad` (uses `layers["counts"]` or `raw` when present) |
+| AnnData | `*.h5ad` (uses `layers["counts"]` or `raw` when present; gene symbols from `var["feature_name"]`) |
+| 10x Chromium | `filtered_feature_bc_matrix.h5` with no `spatial/` folder |
 | 10x MTX | `matrix.mtx`, `features.tsv`/`genes.tsv`, `barcodes.tsv` |
 
 Any of these may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be gzipped; gzip is detected from the file's contents, not its name. Annotation tables next to the data (`*cell_type*.csv`, `*annotation*.csv`) are picked up automatically.
@@ -111,7 +142,8 @@ Any of these may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be 
 - Vendor portals are not scraped; the agent links to them.
 - Controlled-access data (dbGaP, EGA) is out of scope.
 - Very large datasets (hundreds of GB) are supported by the downloader, but inspection loads the expression matrix into memory. Use `--include` to fetch only the cell-level outputs (e.g. `"*cell_feature_matrix*" "*cells*" "*experiment.xenium"`) and skip transcripts and images.
-- Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection; the other repositories have not yet been run live from this build. If a repository changes its API, that one connector fails and the others carry on.
+- Large single-cell atlases (millions of cells) are listed and downloaded fine, but inspecting them needs a lot of memory. Pick a tissue-specific dataset for references where you can.
+- Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection. GEO, Figshare, BioStudies and Dryad answered `pytest -m live` on Windows. CELLxGENE, Europe PMC, OpenAlex and Unpaywall have not been run live yet: run `pytest -m live` to check them. If a service changes its API, that one connector fails and the others carry on.
 
 ## Development
 

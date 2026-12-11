@@ -23,7 +23,24 @@ PLATFORMS: Dict[str, List[str]] = {
     "CODEX/PhenoCycler": ["phenocycler", "codex"],
     "GeoMx": ["geomx", "digital spatial profiler"],
     "Molecular Cartography": ["molecular cartography", "resolve biosciences"],
+    # single-cell (dissociated) platforms
+    "10x Chromium": ["10x chromium", "chromium", "10x genomics chromium", "10x single cell",
+                     "10x 3'", "10x 5'", "10x 3’", "10x 5’", "10x flex", "gem-x"],
+    "Smart-seq": ["smart-seq3", "smart-seq2", "smart-seq", "smartseq2", "smartseq"],
+    "Drop-seq": ["drop-seq", "dropseq", "indrop", "indrops"],
+    "Parse/SPLiT-seq": ["split-seq", "parse biosciences", "evercode"],
+    "BD Rhapsody": ["bd rhapsody", "rhapsody"],
+    "Seq-Well": ["seq-well", "seqwell"],
 }
+
+SINGLE_CELL_PLATFORMS = {"10x Chromium", "Smart-seq", "Drop-seq", "Parse/SPLiT-seq", "BD Rhapsody", "Seq-Well"}
+SPATIAL_PLATFORMS = set(PLATFORMS) - SINGLE_CELL_PLATFORMS
+
+SINGLE_CELL_PHRASES = [
+    "single-cell", "single cell", "scrna-seq", "scrnaseq", "scrna", "snrna-seq", "snrnaseq", "snrna",
+    "single-nucleus", "single nucleus", "sc-rna-seq", "single-cell rna-seq", "dissociated",
+]
+SPATIAL_PHRASES = ["spatial", "spatially", "in situ", "spatial transcriptomics", "spatially resolved"]
 
 # Search terms to send to repositories for each platform (broader than the
 # phrases above, so we don't miss records that only name the vendor).
@@ -40,6 +57,12 @@ PLATFORM_SEARCH_TERMS: Dict[str, List[str]] = {
     "CODEX/PhenoCycler": ["CODEX", "PhenoCycler"],
     "GeoMx": ["GeoMx"],
     "Molecular Cartography": ["Molecular Cartography"],
+    "10x Chromium": ["10x Chromium"],
+    "Smart-seq": ["Smart-seq2", "Smart-seq3"],
+    "Drop-seq": ["Drop-seq"],
+    "Parse/SPLiT-seq": ["SPLiT-seq", "Parse Biosciences"],
+    "BD Rhapsody": ["BD Rhapsody"],
+    "Seq-Well": ["Seq-Well"],
 }
 
 SPECIES: Dict[str, List[str]] = {
@@ -132,6 +155,18 @@ def find_all(text: str, vocab: Dict[str, List[str]]) -> List[str]:
 def find_first(text: str, vocab: Dict[str, List[str]]) -> Optional[str]:
     hits = find_all(text, vocab)
     return hits[0] if hits else None
+
+
+def modalities(text: str) -> List[str]:
+    """Which data types a piece of text talks about: "spatial", "single-cell" or both."""
+    low = text.lower()
+    found = []
+    platforms = find_platforms(low)
+    if any(p in SPATIAL_PLATFORMS for p in platforms) or any(has_phrase(low, p) for p in SPATIAL_PHRASES):
+        found.append("spatial")
+    if any(p in SINGLE_CELL_PLATFORMS for p in platforms) or any(has_phrase(low, p) for p in SINGLE_CELL_PHRASES):
+        found.append("single-cell")
+    return found
 
 
 def find_platforms(text: str) -> List[str]:

@@ -6,3 +6,4 @@ dist/
 .pytest_cache/
 *.part
 _sda_cache/
+dist/

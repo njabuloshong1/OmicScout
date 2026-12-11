@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import List
+from typing import List, Optional
 
 from ..models import Dataset
 from ..query import Query
@@ -24,6 +24,10 @@ class Source:
     def list_files(self, ds: Dataset) -> None:
         """Fill ``ds.files``; default assumes search already did it."""
         ds.files_listed = True
+
+    def get(self, accession: str) -> Optional[Dataset]:
+        """Fetch one record by its accession (optional per connector)."""
+        return None
 
 
 def strip_html(text: str) -> str:

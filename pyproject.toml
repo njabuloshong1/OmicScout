@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spatial-data-agent"
-version = "0.1.0"
-description = "Find, download and characterize public spatial transcriptomics datasets from a plain-language description."
+version = "0.2.0"
+description = "Find, download and characterize public spatial transcriptomics and single-cell datasets, and the papers behind them."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Njabulo Sinethemba Shongwe" }]
 requires-python = ">=3.9"
-keywords = ["spatial transcriptomics", "xenium", "merscope", "cosmx", "visium", "geo", "zenodo", "bioinformatics"]
+keywords = ["spatial transcriptomics", "single-cell", "cellxgene", "europe pmc", "xenium", "merscope", "cosmx", "visium", "geo", "zenodo", "bioinformatics"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "License :: OSI Approved :: MIT License",

@@ -42,12 +42,12 @@ class Agent:
         self.use_llm = use_llm
         self.workers = workers
 
-    def parse(self, text: str) -> Query:
-        return llm.refine(text) if self.use_llm else parse_query(text)
+    def parse(self, text: str, modality: Optional[str] = None) -> Query:
+        return llm.refine(text, modality) if self.use_llm else parse_query(text, modality)
 
     def search(self, text: str, limit: int = 20, list_files: bool = True, top: int = 25,
-               progress: Callable[[str], None] = lambda m: None) -> SearchResult:
-        q = self.parse(text)
+               progress: Callable[[str], None] = lambda m: None, modality: Optional[str] = None) -> SearchResult:
+        q = self.parse(text, modality)
         result = SearchResult(query=q, datasets=[], searched=[s.name for s in self.sources])
         progress(f"Understood as: {q.describe()}")
 
@@ -97,6 +97,22 @@ class Agent:
             self._safe_list(src, ds)
             infer_from_filenames(ds)
             self.catalog.save(ds)
+        return ds
+
+    def get_by_accession(self, kind: str, accession: str) -> Optional[Dataset]:
+        """Fetch a dataset named in a paper (e.g. GEO GSE..., a Zenodo DOI) into the catalog."""
+        name = {"GEO": "geo", "Zenodo": "zenodo"}.get(kind)
+        if not name:
+            return None
+        src = get_sources([name])[0]
+        try:
+            ds = src.get(accession)
+        except Exception:
+            return None
+        if ds:
+            apply_text_inference(ds)
+            self.catalog.merge_known(ds)
+            self.catalog.save(ds, query=f"linked accession {accession}")
         return ds
 
     @staticmethod

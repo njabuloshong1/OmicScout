@@ -20,6 +20,8 @@ def build_term(q: Query) -> str:
     if q.platforms:
         terms = [t for p in q.platforms for t in PLATFORM_SEARCH_TERMS.get(p, [p])]
         parts.append("(" + " OR ".join(f'"{t}"' for t in dict.fromkeys(terms)) + ")")
+    elif q.modality == "single-cell":
+        parts.append('("single cell" OR "single-cell" OR scRNA-seq OR snRNA-seq OR "single nucleus")')
     else:
         parts.append('("spatial transcriptomics" OR Xenium OR Visium OR MERSCOPE OR CosMx OR MERFISH)')
     for t in q.tissues:
@@ -104,6 +106,16 @@ class GEO(Source):
                 continue
             out.append(self._to_dataset(rec))
         return out
+
+    def get(self, accession: str) -> Optional[Dataset]:
+        params = dict(_common_params(), db="gds", term=f"{accession}[ACCN] AND gse[ETYP]", retmode="json")
+        ids = http.get_json(f"{EUTILS}/esearch.fcgi", params=params).get("esearchresult", {}).get("idlist", [])
+        if not ids:
+            return None
+        res = http.get_json(f"{EUTILS}/esummary.fcgi", params=dict(_common_params(), db="gds", id=ids[0],
+                                                                     retmode="json")).get("result", {})
+        rec = res.get(ids[0])
+        return self._to_dataset(rec) if rec else None
 
     def _to_dataset(self, rec: dict) -> Dataset:
         acc = rec.get("accession", "")

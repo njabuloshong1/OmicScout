@@ -69,9 +69,9 @@ def _extract_json(text: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def refine(text: str) -> Query:
+def refine(text: str, modality: Optional[str] = None) -> Query:
     """Rule-based parse, then let an LLM fill gaps. Falls back silently."""
-    q = parse_query(text)
+    q = parse_query(text, modality)
     if not enabled():
         return q
     prompt = PROMPT.format(

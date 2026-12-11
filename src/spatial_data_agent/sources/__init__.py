@@ -1,14 +1,15 @@
 """Repository connectors. Add a new one by subclassing ``Source`` and listing it here."""
 from .base import Source
 from .biostudies import BioStudies
+from .cellxgene import CELLxGENE
 from .dryad import Dryad
 from .figshare import Figshare
 from .geo import GEO
 from .vendors import VendorPortals
 from .zenodo import Zenodo
 
-ALL_SOURCES = {cls.name.lower(): cls for cls in (GEO, Zenodo, Figshare, BioStudies, Dryad, VendorPortals)}
-DEFAULT_SOURCES = ["geo", "zenodo", "figshare", "biostudies", "dryad", "vendor portal"]
+ALL_SOURCES = {cls.name.lower(): cls for cls in (GEO, Zenodo, Figshare, BioStudies, Dryad, CELLxGENE, VendorPortals)}
+DEFAULT_SOURCES = ["geo", "zenodo", "figshare", "biostudies", "dryad", "cellxgene", "vendor portal"]
 
 
 def get_sources(names=None):

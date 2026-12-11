@@ -59,8 +59,54 @@ class App:
     def search(self, params: Dict[str, str]) -> Dict[str, Any]:
         sources = [s for s in params.get("sources", "").split(",") if s] or None
         agent = Agent(sources=sources, catalog=self.catalog, use_llm=params.get("llm", "1") == "1")
-        res = agent.search(params.get("q", ""), limit=int(params.get("limit", 20)))
+        mode = params.get("mode") if params.get("mode") in ("spatial", "single-cell") else None
+        res = agent.search(params.get("q", ""), limit=int(params.get("limit", 20)), modality=mode)
         return res.to_dict()
+
+    # ---- papers
+    def papers(self, params: Dict[str, str]) -> Dict[str, Any]:
+        from .. import papers as P
+        res = P.search(params.get("q", ""), limit=int(params.get("limit", 20)), oa_only=params.get("oa") == "1",
+                       sort=params.get("sort", "relevance"))
+        for p in res.papers:
+            self.catalog.save_paper(p)
+        return {"query": res.query, "errors": res.errors, "papers": [p.to_dict() for p in res.papers]}
+
+    def paper_datasets(self, key: str) -> Dict[str, Any]:
+        from .. import papers as P
+        p = self.catalog.get_paper(key) or P.lookup(key)
+        if not p:
+            raise KeyError(key)
+        acc = P.datasets_for_paper(p)
+        self.catalog.save_paper(p)
+        agent = Agent(catalog=self.catalog, use_llm=False)
+        out = []
+        for kind, ids in acc.items():
+            for a in ids:
+                ds = agent.get_by_accession(kind, a)
+                out.append({"kind": kind, "accession": a, "uid": ds.uid if ds else None,
+                            "title": ds.title if ds else None})
+        return {"key": p.key, "datasets": out}
+
+    def paper_download(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        from .. import papers as P
+        p = self.catalog.get_paper(body["key"]) or P.lookup(body["key"])
+        if not p:
+            raise KeyError(body["key"])
+        log: list = []
+        path = P.download_pdf(p, self.catalog.papers_dir, log=log.append)
+        self.catalog.save_paper(p)
+        return {"pdf": str(path) if path else None, "log": log}
+
+    def links(self, uid: str) -> Dict[str, Any]:
+        from .. import papers as P
+        ds = self.catalog.get(uid)
+        if not ds:
+            raise KeyError(uid)
+        found = P.papers_for_dataset(ds)
+        for p in found:
+            self.catalog.save_paper(p)
+        return {"papers": [p.to_dict() for p in found]}
 
     def dataset(self, uid: str) -> Dict[str, Any]:
         ds = self.catalog.get(uid)
@@ -140,6 +186,19 @@ def make_handler(app: App):
                     return self._json(app.search(q))
                 if url.path == "/api/dataset":
                     return self._json(app.dataset(q["id"]))
+                if url.path == "/api/papers":
+                    return self._json(app.papers(q))
+                if url.path == "/api/paper/datasets":
+                    return self._json(app.paper_datasets(q["key"]))
+                if url.path == "/api/links":
+                    return self._json(app.links(q["id"]))
+                if url.path == "/api/bibtex":
+                    from .. import papers as P
+                    keys = [k for k in q.get("keys", "").split("|") if k]
+                    entries = [P.bibtex(p) for p in (app.catalog.get_paper(k) for k in keys) if p]
+                    return self._send(200, "\n".join(entries).encode("utf-8"), "text/plain; charset=utf-8")
+                if url.path == "/api/catalog/papers":
+                    return self._json(app.catalog.list_papers(q.get("q", "")))
                 if url.path == "/api/catalog":
                     return self._json(app.catalog.list(q.get("q", "")))
                 if url.path.startswith("/api/jobs/"):
@@ -148,7 +207,8 @@ def make_handler(app: App):
                 if url.path == "/file":
                     # Only files inside the agent's home or data folder may be served.
                     p = Path(q.get("path", "")).resolve()
-                    allowed = [app.catalog.home.resolve(), app.catalog.data_dir.resolve()]
+                    allowed = [app.catalog.home.resolve(), app.catalog.data_dir.resolve(),
+                               app.catalog.papers_dir.resolve()]
                     if not p.is_file() or not (str(p) in ALLOWED_FILES or any(a in p.parents for a in allowed)):
                         return self._json({"error": "not allowed"}, 403)
                     ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
@@ -169,6 +229,8 @@ def make_handler(app: App):
                     return self._json({"job": app.start_download(body)})
                 if url.path == "/api/inspect":
                     return self._json({"job": app.start_inspect(body)})
+                if url.path == "/api/paper/download":
+                    return self._json(app.paper_download(body))
                 self._json({"error": "not found"}, 404)
             except Exception as exc:
                 self._json({"error": str(exc)}, 500)

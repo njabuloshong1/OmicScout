@@ -36,7 +36,8 @@ def _confirm(_: str) -> bool:
 def _meta_line(ds) -> str:
     bits = []
     for key, label in (("platform", ""), ("species", ""), ("tissue", ""), ("disease", ""),
-                       ("n_cells", "cells"), ("n_genes", "genes"), ("annotations", "annotated")):
+                       ("n_cells", "cells"), ("n_genes", "genes"), ("n_cell_types", "cell types"),
+                       ("annotations", "annotated")):
         ev = ds.metadata.get(key)
         if not ev:
             continue
@@ -83,7 +84,8 @@ def cmd_search(args) -> int:
     from . import report
     agent = Agent(sources=args.sources, catalog=_catalog(args), use_llm=not args.no_llm)
     log = (lambda m: None) if args.json else (lambda m: print(f"  {m}", file=sys.stderr))
-    result = agent.search(args.request, limit=args.limit, list_files=not args.no_files, progress=log)
+    result = agent.search(args.request, limit=args.limit, list_files=not args.no_files, progress=log,
+                          modality=args.mode)
     if args.report:
         report.write(Path(args.report), report.search_markdown(result))
         print(f"Report written to {args.report}", file=sys.stderr)
@@ -160,7 +162,8 @@ def cmd_run(args) -> int:
     from .workflow import analyze_folder, fetch_dataset
     cat = _catalog(args)
     agent = Agent(sources=args.sources, catalog=cat, use_llm=not args.no_llm)
-    result = agent.search(args.request, limit=args.limit, progress=lambda m: print(f"  {m}", file=sys.stderr))
+    result = agent.search(args.request, limit=args.limit, progress=lambda m: print(f"  {m}", file=sys.stderr),
+                          modality=args.mode)
     print_results(result, args.show)
     candidates = [d for d in result.datasets if d.download == "direct" and d.files]
     if not candidates:
@@ -180,6 +183,105 @@ def cmd_run(args) -> int:
                            yes=args.yes, confirm=_confirm, progress=_progress)
     if folder:
         analyze_folder(folder, catalog=cat, ds=ds, convert=True, figures=True)
+    return 0
+
+
+def _print_paper(i, p) -> None:
+    oa = "OPEN ACCESS" if (p.open_access or p.pdf_urls) else "paywalled?"
+    cites = f" · cited {p.cited_by:,}" if p.cited_by else ""
+    print(f"{i:>2}. {p.title[:110]}")
+    print(f"     {p.citation()[:110]}")
+    print(f"     {p.key}  ·  {oa}{cites}  ·  {p.url}")
+    if p.accessions:
+        print("     data: " + "; ".join(f"{k} {', '.join(v[:4])}" for k, v in p.accessions.items()))
+    if p.pdf_path:
+        print(f"     PDF: {p.pdf_path}")
+
+
+def cmd_papers(args) -> int:
+    from . import papers as P
+    cat = _catalog(args)
+    res = P.search(args.request, limit=args.limit, oa_only=args.oa_only, sort=args.sort,
+                   sources=tuple(args.sources) if args.sources else ("europepmc", "openalex"))
+    for name, err in res.errors.items():
+        print(f"  ! {name} unavailable: {err[:160]}", file=sys.stderr)
+    folder = Path(args.dest) if args.dest else cat.papers_dir
+    if args.download:
+        print(f"Downloading open-access PDFs to {folder} ...", file=sys.stderr)
+        for p in res.papers:
+            if P.download_pdf(p, folder, log=lambda m: print(m, file=sys.stderr)):
+                print(f"  saved {Path(p.pdf_path).name}", file=sys.stderr)
+    for p in res.papers:
+        cat.save_paper(p)
+    if args.bib:
+        Path(args.bib).write_text("\n".join(P.bibtex(p) for p in res.papers), encoding="utf-8")
+        print(f"BibTeX written to {args.bib}", file=sys.stderr)
+    if args.ris:
+        Path(args.ris).write_text("\n".join(P.ris(p) for p in res.papers), encoding="utf-8")
+        print(f"RIS written to {args.ris}", file=sys.stderr)
+    if args.json:
+        print(json.dumps({"query": res.query, "errors": res.errors, "papers": [p.to_dict() for p in res.papers]},
+                         indent=2, default=str))
+        return 0
+    print(f"\nSearched for: {res.query}   ({len(res.papers)} papers)\n")
+    for i, p in enumerate(res.papers, 1):
+        _print_paper(i, p)
+    if args.download:
+        got = sum(1 for p in res.papers if p.pdf_path)
+        print(f"\n{got} of {len(res.papers)} PDFs downloaded (only legal open-access copies are fetched).")
+    print("\nNext: sda paper <key> --datasets   ·   sda paper <key> --download")
+    return 0
+
+
+def cmd_paper(args) -> int:
+    from . import papers as P
+    from .agent import Agent
+    cat = _catalog(args)
+    p = cat.get_paper(args.id) or P.lookup(args.id)
+    if not p:
+        print(f"No paper found for '{args.id}'.", file=sys.stderr)
+        return 1
+    print(f"\n{p.title}\n{', '.join(p.authors[:8])}{' et al.' if len(p.authors) > 8 else ''}")
+    print(f"{p.journal} {p.year or ''} · {p.key} · {p.url}")
+    if p.abstract:
+        print("\n" + p.abstract[:2500])
+    if args.download:
+        path = P.download_pdf(p, Path(args.dest) if args.dest else cat.papers_dir,
+                              log=lambda m: print(m, file=sys.stderr))
+        print(f"\nPDF: {path}" if path else "\nNo open-access PDF found. Open the link above through your library.")
+    if args.datasets:
+        acc = P.datasets_for_paper(p)
+        if not acc:
+            print("\nNo data accessions found in the abstract or the open-access full text.")
+        else:
+            print("\nData mentioned in this paper:")
+            agent = Agent(catalog=cat, use_llm=False)
+            for kind, ids in acc.items():
+                for a in ids:
+                    ds = agent.get_by_accession(kind, a)
+                    if ds:
+                        print(f"  {kind:<24} {a:<28} -> sda show {ds.uid}   ({ds.title[:60]})")
+                    else:
+                        print(f"  {kind:<24} {a}")
+    cat.save_paper(p)
+    return 0
+
+
+def cmd_links(args) -> int:
+    from . import papers as P
+    cat = _catalog(args)
+    ds = _get(cat, args.id)
+    if not ds:
+        return 1
+    found = P.papers_for_dataset(ds, limit=args.limit)
+    if not found:
+        print("No linked papers found.")
+        return 0
+    print(f"\nPapers linked to {ds.uid}:\n")
+    for i, p in enumerate(found, 1):
+        _print_paper(i, p)
+        print(f"     ({'; '.join(p.found_in)})")
+        cat.save_paper(p)
     return 0
 
 
@@ -211,7 +313,7 @@ def cmd_serve(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="sda", description="Find, download and characterize public spatial "
-                                "transcriptomics datasets from a plain-language description.")
+                                "transcriptomics and single-cell datasets, and the papers behind them.")
     p.add_argument("--version", action="version", version=f"spatial-data-agent {__version__}")
     p.add_argument("--home", help="where the catalog and downloads live (default ~/.spatial-data-agent or $SDA_HOME)")
     sub = p.add_subparsers(dest="command", required=True)
@@ -220,8 +322,11 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("request", help='e.g. "human lung cancer Xenium with at least 1000 genes"')
         sp.add_argument("--limit", type=int, default=20, help="records per repository (default 20)")
         sp.add_argument("--show", type=int, default=15, help="results to print (default 15)")
-        sp.add_argument("--sources", type=lambda s: s.split(","), help="comma list: geo,zenodo,figshare,biostudies,dryad,vendor")
+        sp.add_argument("--sources", type=lambda s: s.split(","),
+                        help="comma list: geo,zenodo,figshare,biostudies,dryad,cellxgene,vendor")
         sp.add_argument("--no-llm", action="store_true", help="never call an LLM, even if an API key is set")
+        sp.add_argument("--mode", choices=["spatial", "single-cell"],
+                        help="force the data type (default: read from the request)")
 
     def add_dl_opts(sp):
         sp.add_argument("--include", nargs="+", help='only files matching these patterns, e.g. "*.h5" "*cells*"')
@@ -266,6 +371,31 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("catalog", help="list datasets you have searched, downloaded or inspected")
     sp.add_argument("text", nargs="?", help="filter by title or id")
     sp.set_defaults(func=cmd_catalog)
+
+    sp = sub.add_parser("papers", help="search research articles (Europe PMC + OpenAlex)")
+    sp.add_argument("request", help='e.g. "Xenium cell type annotation benchmark"')
+    sp.add_argument("--limit", type=int, default=20)
+    sp.add_argument("--oa-only", action="store_true", help="only open-access papers")
+    sp.add_argument("--sort", choices=["relevance", "cited", "recent"], default="relevance")
+    sp.add_argument("--sources", type=lambda s: s.split(","), help="europepmc,openalex")
+    sp.add_argument("--download", action="store_true", help="download the open-access PDFs")
+    sp.add_argument("--dest", help="PDF folder (default <home>/papers)")
+    sp.add_argument("--bib", help="write a BibTeX file")
+    sp.add_argument("--ris", help="write an RIS file (EndNote, Zotero, Mendeley)")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_papers)
+
+    sp = sub.add_parser("paper", help="one paper by key, DOI or PMID: details, PDF, datasets it used")
+    sp.add_argument("id")
+    sp.add_argument("--download", action="store_true", help="download the open-access PDF")
+    sp.add_argument("--datasets", action="store_true", help="find datasets the paper deposited or used")
+    sp.add_argument("--dest", help="PDF folder")
+    sp.set_defaults(func=cmd_paper)
+
+    sp = sub.add_parser("links", help="papers that describe or use a dataset")
+    sp.add_argument("id", help="dataset id, e.g. GEO:GSE250346")
+    sp.add_argument("--limit", type=int, default=10)
+    sp.set_defaults(func=cmd_links)
 
     sp = sub.add_parser("sources", help="list supported repositories")
     sp.set_defaults(func=cmd_sources)

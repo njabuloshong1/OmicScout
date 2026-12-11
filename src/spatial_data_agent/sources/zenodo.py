@@ -20,6 +20,13 @@ class Zenodo(Source):
         data = http.get_json(API, params=params)
         return [self._to_dataset(h) for h in data.get("hits", {}).get("hits", [])]
 
+    def get(self, accession: str):
+        rid = accession.rsplit(".", 1)[-1] if "zenodo." in accession.lower() else accession
+        try:
+            return self._to_dataset(http.get_json(f"{API}/{rid}"))
+        except http.HttpError:
+            return None
+
     def _to_dataset(self, hit: dict) -> Dataset:
         md = hit.get("metadata", {})
         rid = str(hit.get("id"))

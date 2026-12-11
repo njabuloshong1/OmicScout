@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS downloads (
     uid TEXT, file TEXT, path TEXT, size INTEGER, checksum_ok INTEGER, at TEXT,
     PRIMARY KEY (uid, file)
 );
+CREATE TABLE IF NOT EXISTS papers (
+    key TEXT PRIMARY KEY, title TEXT, year INTEGER, data TEXT NOT NULL, pdf_path TEXT, last_seen TEXT
+);
 CREATE TABLE IF NOT EXISTS inspections (
     uid TEXT, path TEXT, report TEXT, at TEXT,
     PRIMARY KEY (uid, path)
@@ -130,6 +133,41 @@ class Catalog:
     def inspections(self, uid: str) -> List[Dict[str, Any]]:
         rows = self._conn.execute("SELECT report FROM inspections WHERE uid=?", (uid,)).fetchall()
         return [json.loads(r[0]) for r in rows]
+
+    # ---- papers
+    def save_paper(self, paper) -> None:
+        with self._lock:
+            row = self._conn.execute("SELECT pdf_path FROM papers WHERE key=?", (paper.key,)).fetchone()
+            if row and row[0] and not paper.pdf_path and Path(row[0]).exists():
+                paper.pdf_path = row[0]
+            self._conn.execute(
+                "INSERT OR REPLACE INTO papers VALUES (?,?,?,?,?,?)",
+                (paper.key, paper.title, paper.year, json.dumps(paper.to_dict()), paper.pdf_path, _now()),
+            )
+            self._conn.commit()
+
+    def get_paper(self, key: str):
+        from .papers import Paper
+        k = key.strip()
+        candidates = [k, k.lower(), f"doi:{k.lower()}", f"pmid:{k}"]
+        for c in candidates:
+            row = self._conn.execute("SELECT data FROM papers WHERE key=?", (c,)).fetchone()
+            if row:
+                return Paper.from_dict(json.loads(row[0]))
+        return None
+
+    def list_papers(self, text: str = "", limit: int = 200) -> List[Dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT key, title, year, pdf_path, last_seen FROM papers WHERE title LIKE ? OR key LIKE ? "
+            "ORDER BY last_seen DESC LIMIT ?", (f"%{text}%", f"%{text}%", limit)).fetchall()
+        return [dict(key=r[0], title=r[1], year=r[2], pdf=r[3] if r[3] and Path(r[3]).exists() else None,
+                     last_seen=r[4]) for r in rows]
+
+    @property
+    def papers_dir(self) -> Path:
+        d = Path(os.environ.get("SDA_PAPERS_DIR") or self.home / "papers")
+        d.mkdir(parents=True, exist_ok=True)
+        return d
 
     def close(self) -> None:
         self._conn.close()

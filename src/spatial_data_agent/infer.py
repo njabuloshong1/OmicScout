@@ -61,6 +61,9 @@ def apply_text_inference(ds: Dataset, extra_text: str = "") -> None:
         # Prefer platforms named in the title; they describe the record itself.
         title_platforms = vocab.find_platforms(title)
         ds.set("platform", title_platforms or platforms, INFERRED, note)
+    mods = vocab.modalities(text)
+    if mods:
+        ds.set("modality", mods, INFERRED, note)
     species = vocab.find_all(text, vocab.SPECIES)
     if species:
         ds.set("species", species, INFERRED, note)

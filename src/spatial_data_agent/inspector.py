@@ -74,7 +74,11 @@ class Sample:
         if "tenx_h5" in f:
             near = [self.folder.name, self.folder.parent.name] + [p.name for p in f.values()]
             names = " ".join(n.lower() for n in near)
-            return "Visium HD" if re.search(r"square_\d+um|binned_outputs", names) else "Visium"
+            if re.search(r"square_\d+um|binned_outputs", names):
+                return "Visium HD"
+            if "tissue_positions" in f or (self.folder / "spatial").is_dir():
+                return "Visium"
+            return "10x Chromium"  # a Cell Ranger matrix with no spatial folder is single-cell data
         if "merscope_cbg" in f:
             return "MERSCOPE"
         if "cosmx_expr" in f:
@@ -110,7 +114,11 @@ def discover(root: Path) -> List[Sample]:
             if role == "tissue_positions" and folder.name == "spatial":
                 folder = folder.parent  # Visium keeps positions in spatial/
             key = (folder, prefix)
-            groups.setdefault(key, Sample(folder=folder, prefix=prefix)).files.setdefault(role, p)
+            sample = groups.setdefault(key, Sample(folder=folder, prefix=prefix))
+            if role == "tenx_h5" and "tenx_h5" in sample.files and "filtered" in name:
+                sample.files[role] = p  # prefer filtered over raw Cell Ranger matrices
+            else:
+                sample.files.setdefault(role, p)
             matched = True
             break
         if not matched and re.search(r"\.(csv|tsv|txt)(\.gz)?$", name) and ANNOTATION_COL.search(name):
@@ -360,6 +368,11 @@ def read_h5ad(s: Sample) -> Loaded:
     X = a.layers["counts"] if "counts" in a.layers else (a.raw.X if a.raw is not None and a.raw.shape == a.shape else a.X)
     X = sp.csr_matrix(X)
     genes = a.var_names.astype(str).tolist()
+    # CELLxGENE and many atlases index genes by Ensembl ID and keep symbols in a column.
+    for col in ("feature_name", "gene_symbols", "gene_symbol", "gene_name", "symbol", "gene_short_name"):
+        if col in a.var.columns:
+            genes = a.var[col].astype(str).tolist()
+            break
     X, genes, controls = _split_controls(genes, X)
     ld = Loaded(X=X, genes=genes, cells=a.obs_names.astype(str).tolist(), controls=controls, obs=a.obs.copy())
     pd = _need("pandas")
@@ -373,7 +386,9 @@ def read_h5ad(s: Sample) -> Loaded:
     return ld
 
 
+SPATIAL_LAYOUTS = {"Xenium", "Visium", "Visium HD", "MERSCOPE", "CosMx"}
 READERS = {"Xenium": read_xenium, "Visium": read_visium, "Visium HD": read_visium,
+           "10x Chromium": lambda s: read_10x_h5(s.files["tenx_h5"]),
            "MERSCOPE": read_merscope, "CosMx": read_cosmx, "AnnData": read_h5ad, "10x MTX": read_mtx}
 
 
@@ -394,10 +409,13 @@ def _annotations(ld: Loaded, s: Sample) -> List[Dict[str, Any]]:
             series = df[col]
             if pd.api.types.is_float_dtype(series) and series.nunique() > 200:
                 continue  # continuous score, not a label
-            uniq = series.dropna().astype(str).unique()
-            if 1 < len(uniq) <= 500:
-                found.append({"source": origin, "column": str(col), "n_categories": int(len(uniq)),
-                              "examples": [str(u) for u in uniq[:8]]})
+            if str(col).endswith("_ontology_term_id"):
+                continue  # the readable label column next to it is reported instead
+            vc = series.dropna().astype(str).value_counts()
+            if 1 < len(vc) <= 500:
+                found.append({"source": origin, "column": str(col), "n_categories": int(len(vc)),
+                              "examples": [str(u) for u in vc.index[:8]],
+                              "counts": {str(k): int(v) for k, v in vc.head(25).items()}})
 
     if ld.obs is not None:
         check(ld.obs, "cell metadata")
@@ -456,8 +474,9 @@ def inspect_sample(s: Sample) -> Dict[str, Any]:
         matched = len(set(c.index.astype(str)) & set(ld.cells))
         if matched < 0.9 * len(ld.cells):
             report["warnings"].append(f"Only {matched:,} of {len(ld.cells):,} cells have coordinates.")
-    else:
+    elif s.platform in SPATIAL_LAYOUTS:
         report["warnings"].append("No spatial coordinates found next to the expression matrix.")
+    report["modality"] = "spatial" if ld.coords is not None or s.platform in SPATIAL_LAYOUTS else "single-cell"
     report["annotations"] = _annotations(ld, s)
     report["platform_info"] = ld.info
     if s.platform == "Xenium" and "panel_organism" in ld.info:
@@ -484,6 +503,22 @@ def inspect_path(root: Path) -> Dict[str, Any]:
     return out
 
 
+def best_annotation(annotations: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The column most likely to hold cell-type labels."""
+    if not annotations:
+        return None
+    def rank(a):
+        col = a["column"].lower().replace(".", "_").replace(" ", "_")
+        if col in ("cell_type", "celltype", "cell_types"):
+            return 0
+        if "cell_type" in col or "celltype" in col:
+            return 1
+        if "annot" in col or "label" in col:
+            return 2
+        return 3  # clusters
+    return sorted(annotations, key=rank)[0]
+
+
 def apply_to_dataset(ds: Dataset, report: Dict[str, Any]) -> None:
     """Replace inferred metadata with verified values from the files."""
     samples = report.get("samples", [])
@@ -493,6 +528,11 @@ def apply_to_dataset(ds: Dataset, report: Dict[str, Any]) -> None:
     note = f"measured from {len(samples)} sample(s)"
     if platforms:
         ds.set("platform", platforms, VERIFIED, note)
+    ds.set("modality", sorted({s.get("modality", "spatial") for s in samples}), VERIFIED, note)
+    best = [best_annotation(s["annotations"]) for s in samples]
+    best = [b for b in best if b]
+    if best:
+        ds.set("n_cell_types", max(b["n_categories"] for b in best), VERIFIED, f"column '{best[0]['column']}'")
     ds.set("n_samples", len(samples), VERIFIED, note)
     ds.set("n_cells", sum(s["n_cells"] for s in samples), VERIFIED, note)
     ds.set("n_genes", max(s["n_genes"] for s in samples), VERIFIED, note)

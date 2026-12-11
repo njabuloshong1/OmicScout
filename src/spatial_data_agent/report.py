@@ -23,9 +23,9 @@ def _fmt(v: Any) -> str:
 
 def metadata_table(ds: Dataset) -> List[str]:
     lines = ["| Field | Value | Evidence |", "|---|---|---|"]
-    for key in ("platform", "platform_from_files", "species", "tissue", "disease", "n_samples", "n_cells",
-                "n_genes", "annotations", "spatial_coordinates", "expression", "preservation",
-                "scrna_reference", "experiment_type"):
+    for key in ("modality", "platform", "platform_from_files", "assay", "species", "tissue", "disease", "n_samples",
+                "n_cells", "n_genes", "annotations", "n_cell_types", "mean_genes_per_cell", "spatial_coordinates",
+                "expression", "preservation", "scrna_reference", "experiment_type"):
         ev = ds.metadata.get(key)
         if ev:
             lines.append(f"| {key.replace('_', ' ')} | {_fmt(ev.value)} | {STATUS_MARK.get(ev.status, ev.status)} |")
@@ -83,7 +83,8 @@ def dataset_markdown(ds: Optional[Dataset], inspection: Dict[str, Any], figures:
                 f"| Median transcripts per cell | {s['median_counts_per_cell']:.1f} |",
                 f"| Median genes per cell | {s['median_genes_per_cell']:.1f} |",
                 f"| Sparsity | {s['sparsity']} |",
-                f"| Spatial coordinates | {'yes' if s['spatial_coordinates'] else 'no'} |", ""]
+                f"| Spatial coordinates | {'yes' if s['spatial_coordinates'] else 'no'} |",
+                f"| Data type | {s.get('modality', 'spatial')} |", ""]
         info = s.get("platform_info") or {}
         if info:
             out += ["Platform metadata: " + "; ".join(f"{k} = {v}" for k, v in info.items()), ""]
@@ -92,6 +93,12 @@ def dataset_markdown(ds: Optional[Dataset], inspection: Dict[str, Any], figures:
             for a in s["annotations"]:
                 out.append(f"- `{a['column']}` in {a['source']}: {a['n_categories']} categories "
                            f"(e.g. {', '.join(a['examples'][:5])})")
+            from .inspector import best_annotation
+            best = best_annotation(s["annotations"])
+            if best and best.get("counts"):
+                out += ["", f"**Cell-type composition** (`{best['column']}`, top {len(best['counts'])}):", "",
+                        "| Label | Cells |", "|---|---|"]
+                out += [f"| {k} | {v:,} |" for k, v in best["counts"].items()]
         else:
             out.append("**Existing annotations:** none found")
         out += ["", f"**Gene panel ({len(s['gene_panel'])}):** " + ", ".join(s["gene_panel"][:60])

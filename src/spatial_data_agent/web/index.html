@@ -69,16 +69,20 @@
 </style>
 </head>
 <body>
-<header><h1>Spatial Data Agent</h1><span>Describe the data you need. It finds it in public repositories, downloads it and tells you what is really inside.</span></header>
+<header><h1>Spatial Data Agent</h1><span>Describe the data or papers you need. It finds them, downloads them and tells you what is really inside.</span></header>
 <nav>
   <button class="on" data-tab="find">Find data</button>
+  <button data-tab="papers">Papers</button>
   <button data-tab="local">Inspect a local folder</button>
   <button data-tab="catalog">My catalog</button>
 </nav>
 <main>
   <section id="tab-find">
     <div class="search">
-      <input id="q" placeholder="e.g. human lung cancer Xenium datasets with at least 1,000 genes" autofocus>
+      <input id="q" placeholder="e.g. human lung cancer Xenium with at least 1,000 genes, or human lung scRNA-seq reference" autofocus>
+      <select id="mode" title="Data type" style="padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit">
+        <option value="">Auto</option><option value="spatial">Spatial</option><option value="single-cell">Single-cell reference</option>
+      </select>
       <button class="primary" id="go">Search</button>
     </div>
     <div class="chips" id="examples"></div>
@@ -88,6 +92,20 @@
       <div id="results"></div>
       <div id="detail" class="detail hidden"></div>
     </div>
+  </section>
+
+  <section id="tab-papers" class="hidden">
+    <div class="search">
+      <input id="pq" placeholder="e.g. cell type annotation spatial transcriptomics benchmark">
+      <button class="primary" id="pgo">Search papers</button>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="poa"> Open access only</label>
+      <label>Sort <select id="psort"><option value="relevance">relevance</option><option value="cited">most cited</option><option value="recent">newest</option></select></label>
+      <span>Europe PMC + OpenAlex · only legal open-access PDFs are downloaded</span>
+    </div>
+    <div id="pstatus"></div>
+    <div id="presults"></div>
   </section>
 
   <section id="tab-local" class="hidden">
@@ -111,10 +129,10 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const size = n => { if (n == null) return "unknown size"; const u=["B","KB","MB","GB","TB"]; let i=0; while (n>=1024 && i<4) { n/=1024; i++; } return (i? n.toFixed(1): n) + " " + u[i]; };
 const EXAMPLES = ["Xenium", "MERSCOPE", "CosMx ovarian cancer", "human lung cancer Xenium with at least 1000 genes",
-  "annotated breast cancer spatial datasets", "mouse brain MERFISH", "Visium HD colorectal cancer"];
-const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["vendor","Vendor portals"]];
-const FIELDS = [["platform","Platform"],["platform_from_files","Platform (file names)"],["species","Species"],["tissue","Tissue"],["disease","Condition"],
-  ["n_samples","Samples"],["n_cells","Cells"],["n_genes","Genes"],["annotations","Annotations"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
+  "annotated breast cancer spatial datasets", "human lung scRNA-seq reference", "single-cell atlas of ovarian cancer", "Visium HD colorectal cancer"];
+const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["cellxgene","CELLxGENE"],["vendor","Vendor portals"]];
+const FIELDS = [["modality","Data type"],["platform","Platform"],["platform_from_files","Platform (file names)"],["assay","Assay"],["species","Species"],["tissue","Tissue"],["disease","Condition"],
+  ["n_samples","Samples"],["n_cells","Cells"],["n_genes","Genes"],["annotations","Annotations"],["n_cell_types","Cell types"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
 let current = null;
 
 EXAMPLES.forEach(e => { const b = document.createElement("button"); b.className = "chip"; b.textContent = e; b.onclick = () => { $("#q").value = e; search(); }; $("#examples").append(b); });
@@ -122,15 +140,15 @@ $("#sources").innerHTML = SOURCES.map(([k,l]) => `<label><input type="checkbox" 
   `<label title="Uses an LLM to read your request if an API key is set"><input type="checkbox" id="llm" checked> LLM assist (if configured)</label>`;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["find","local","catalog"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["find","papers","local","catalog"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "catalog") loadCatalog();
 });
 $("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") search(); };
 
 function val(v) { if (Array.isArray(v)) return v.slice(0,4).join(", ") + (v.length>4?"…":""); if (typeof v === "boolean") return v?"yes":"no"; if (typeof v === "number") return v.toLocaleString(); return v; }
 function tags(md) {
-  const SUFFIX = {n_cells: " cells", n_genes: " genes", n_samples: " sample(s)"};
-  return FIELDS.filter(([k]) => md[k] && md[k].value !== false && !["platform_from_files","expression","spatial_coordinates"].includes(k))
+  const SUFFIX = {n_cells: " cells", n_genes: " genes", n_samples: " sample(s)", n_cell_types: " cell types"};
+  return FIELDS.filter(([k]) => md[k] && md[k].value !== false && !["platform_from_files","expression","spatial_coordinates","assay"].includes(k))
     .map(([k,l]) => `<span class="tag ${md[k].status}" title="${md[k].status}: ${esc(md[k].note)}">${k==="annotations" ? "annotated" : esc(val(md[k].value)) + (SUFFIX[k]||"")}</span>`).join("");
 }
 
@@ -145,7 +163,7 @@ async function search() {
   $("#status").innerHTML = `<p><span class="spinner"></span> Searching ${src.split(",").length} repositories and listing files… this can take 10–30 seconds.</p>`;
   $("#results").innerHTML = ""; $("#detail").classList.add("hidden");
   try {
-    const d = await api(`/api/search?q=${encodeURIComponent(q)}&sources=${src}&llm=${$("#llm").checked?1:0}`);
+    const d = await api(`/api/search?q=${encodeURIComponent(q)}&sources=${src}&llm=${$("#llm").checked?1:0}&mode=${$("#mode").value}`);
     const errs = Object.entries(d.errors).map(([k,v]) => `<div class="warn">${esc(k)} unavailable: ${esc(v)}</div>`).join("");
     $("#status").innerHTML = `<div class="understood">Understood as: <b>${esc(d.understood_as)}</b> · ${d.datasets.length} candidates${errs}</div>
       <p class="legend">Solid green = verified from files · blue = repository metadata · dashed = guessed from text</p>`;
@@ -154,7 +172,7 @@ async function search() {
       <div class="card" data-uid="${esc(ds.uid)}">
         <span class="score">${ds.score.toFixed(1)}</span>
         <h3>${i+1}. ${esc(ds.title)}</h3>
-        <div class="meta">${esc(ds.source)} · ${esc(ds.accession)} · ${ds.download==="manual"?"manual download":ds.files.length? ds.files.length+" files, "+size(ds.total_size) : "files not listed yet"}${ds.published? " · "+esc(ds.published):""}</div>
+        <div class="meta">${esc(ds.source)} · ${esc(ds.accession)} · ${ds.download==="manual"?"manual download":ds.files.length? ds.files.length+" files, "+size(ds.total_size) : ds.files_listed ? "no downloadable files listed" : "files not listed yet"}${ds.published? " · "+esc(ds.published):""}</div>
         <div class="tags">${tags(ds.metadata)}</div>
         ${ds.warnings.slice(0,1).map(w => `<div class="warn">${esc(w)}</div>`).join("")}
       </div>`).join("");
@@ -183,7 +201,14 @@ async function show(uid) {
     ${ds.description? `<details><summary>Description</summary><p style="font-size:13.5px">${esc(ds.description)}</p></details>`:""}
     ${ds.files.length? `<p><b>Files</b> (${ds.files.length}, ${size(ds.total_size)})</p><div class="files">${ds.files.map(f => `${esc(size(f.size)).padStart(10," ")}  ${esc(f.name)}`).join("<br>")}</div>`:""}
     ${Object.keys(ds.downloaded||{}).length? `<p class="meta">Already downloaded: ${Object.keys(ds.downloaded).length} file(s)</p>`:""}
-    ${dl}${insp}`;
+    ${dl}${insp}
+    <h3>Papers</h3><button class="ghost" id="linkb">Find papers about this dataset</button><div id="links"></div>`;
+  $("#linkb").onclick = async () => {
+    $("#links").innerHTML = `<p><span class="spinner"></span> Looking up publications…</p>`;
+    try { const r = await api(`/api/links?id=${encodeURIComponent(ds.uid)}`);
+      $("#links").innerHTML = r.papers.length ? r.papers.map(paperCard).join("") : `<p class="meta">No linked papers found.</p>`; wirePapers($("#links")); }
+    catch (e) { $("#links").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+  };
   const body = () => ({id: ds.uid, include: $("#inc").value.split(/\s+/).filter(Boolean), exclude: $("#exc").value.split(/\s+/).filter(Boolean), max_gb: $("#maxgb").value});
   if ($("#planb")) $("#planb").onclick = async () => { const p = await api("/api/plan", body()); $("#plan").innerHTML = `<div class="log">${esc(p.summary)}</div>`; };
   if ($("#dlb")) $("#dlb").onclick = async () => {
@@ -223,6 +248,57 @@ function watch(job, el) {
   }, 1000);
 }
 
+function paperCard(p) {
+  const oa = p.open_access || p.pdf_urls.length;
+  const acc = Object.entries(p.accessions||{}).map(([k,v]) => `${esc(k)}: ${esc(v.slice(0,4).join(", "))}`).join(" · ");
+  const first = p.authors.length ? esc(p.authors[0]) + (p.authors.length > 1 ? " et al." : "") : "";
+  return `<div class="card" style="cursor:default" data-key="${esc(p.key)}">
+    ${p.cited_by ? `<span class="score">cited ${p.cited_by.toLocaleString()}</span>` : ""}
+    <h3>${esc(p.title)}</h3>
+    <div class="meta">${first} · ${esc(p.journal)} ${p.year||""} · <a href="${esc(p.url)}" target="_blank" rel="noopener">open ↗</a></div>
+    <div class="tags"><span class="tag ${oa ? "verified" : "inferred"}">${oa ? "open access" : "may be paywalled"}</span>${acc ? `<span class="tag reported">data: ${acc}</span>` : ""}</div>
+    ${p.abstract ? `<details><summary class="meta">Abstract</summary><p style="font-size:13.5px">${esc(p.abstract)}</p></details>` : ""}
+    <div class="row">${oa ? `<button class="ghost pdf">Download PDF</button>` : ""}<button class="ghost data">Datasets in this paper</button>
+      ${p.pdf_path ? `<a href="/file?path=${encodeURIComponent(p.pdf_path)}" target="_blank">open PDF</a>` : ""}</div>
+    <div class="pout"></div></div>`;
+}
+function wirePapers(root) {
+  root.querySelectorAll(".card[data-key]").forEach(c => {
+    const key = c.dataset.key, out = c.querySelector(".pout");
+    const pdf = c.querySelector(".pdf");
+    if (pdf) pdf.onclick = async () => {
+      out.innerHTML = `<span class="spinner"></span> Fetching PDF…`;
+      try { const r = await api("/api/paper/download", {key});
+        out.innerHTML = r.pdf ? `<a href="/file?path=${encodeURIComponent(r.pdf)}" target="_blank">Saved. Open PDF</a> <span class="meta">${esc(r.pdf)}</span>`
+          : `<div class="warn">No downloadable open-access PDF found. Open the article link through your library.</div>`; }
+      catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+    };
+    c.querySelector(".data").onclick = async () => {
+      out.innerHTML = `<span class="spinner"></span> Reading the paper for data accessions…`;
+      try { const r = await api(`/api/paper/datasets?key=${encodeURIComponent(key)}`);
+        out.innerHTML = r.datasets.length ? `<table>${r.datasets.map(d => `<tr><td>${esc(d.kind)}</td><td>${esc(d.accession)}</td><td>${d.uid ? `<a href="#" data-uid="${esc(d.uid)}">${esc((d.title||d.uid).slice(0,70))}</a>` : ""}</td></tr>`).join("")}</table>`
+          : `<p class="meta">No data accessions found in the abstract or open-access full text.</p>`;
+        out.querySelectorAll("a[data-uid]").forEach(a => a.onclick = ev => { ev.preventDefault(); document.querySelector('nav button[data-tab="find"]').click(); show(a.dataset.uid); });
+      } catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+    };
+  });
+}
+let lastPapers = [];
+async function searchPapers() {
+  const q = $("#pq").value.trim(); if (!q) return;
+  $("#pstatus").innerHTML = `<p><span class="spinner"></span> Searching Europe PMC and OpenAlex…</p>`; $("#presults").innerHTML = "";
+  try {
+    const d = await api(`/api/papers?q=${encodeURIComponent(q)}&oa=${$("#poa").checked?1:0}&sort=${$("#psort").value}`);
+    lastPapers = d.papers;
+    const errs = Object.entries(d.errors).map(([k,v]) => `<div class="warn">${esc(k)} unavailable: ${esc(v)}</div>`).join("");
+    $("#pstatus").innerHTML = `<div class="understood">Searched for: <b>${esc(d.query)}</b> · ${d.papers.length} papers
+      ${d.papers.length ? `· <a href="/api/bibtex?keys=${encodeURIComponent(d.papers.map(p => p.key).join("|"))}" download="references.bib">export BibTeX</a>` : ""}${errs}</div>`;
+    $("#presults").innerHTML = d.papers.length ? d.papers.map(paperCard).join("") : `<div class="empty">No papers found.</div>`;
+    wirePapers($("#presults"));
+  } catch (e) { $("#pstatus").innerHTML = `<div class="warn">Search failed: ${esc(e.message)}</div>`; }
+}
+$("#pgo").onclick = searchPapers; $("#pq").onkeydown = e => { if (e.key === "Enter") searchPapers(); };
+
 $("#lgo").onclick = async () => {
   const path = $("#lpath").value.trim(); if (!path) return;
   try { const {job} = await api("/api/inspect", {path, convert: $("#lconv").checked, figures: $("#lfig").checked}); watch(job, $("#lout")); }
@@ -234,6 +310,9 @@ async function loadCatalog() {
   $("#cout").innerHTML = rows.length ? `<table><tr><th>Dataset</th><th>Source</th><th>Downloaded</th><th>Inspected</th><th>Last seen</th></tr>` +
     rows.map(r => `<tr><td>${esc(r.title)}<br><span class="meta">${esc(r.uid)}</span></td><td>${esc(r.source)}</td><td>${r.files_downloaded||""}</td><td>${r.inspected?"✔":""}</td><td class="meta">${esc(r.last_seen.slice(0,10))}</td></tr>`).join("") + `</table>`
     : `<div class="empty">Nothing yet. Search for something first.</div>`;
+  const ps = await api(`/api/catalog/papers?q=${encodeURIComponent($("#cq").value)}`);
+  if (ps.length) $("#cout").innerHTML += `<h3>Papers</h3><table><tr><th>Paper</th><th>Year</th><th>PDF</th></tr>` +
+    ps.map(p => `<tr><td>${esc(p.title)}<br><span class="meta">${esc(p.key)}</span></td><td>${p.year||""}</td><td>${p.pdf ? `<a href="/file?path=${encodeURIComponent(p.pdf)}" target="_blank">open</a>` : ""}</td></tr>`).join("") + `</table>`;
 }
 $("#cgo").onclick = loadCatalog;
 </script>

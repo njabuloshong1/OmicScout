@@ -40,6 +40,7 @@ class Query:
     require_annotations: bool = False
     require_reference: bool = False
     preservation: Optional[str] = None
+    modality: str = "spatial"  # "spatial" or "single-cell"
     keywords: List[str] = field(default_factory=list)  # words not covered above
     parsed_by: str = "rules"
 
@@ -56,12 +57,12 @@ class Query:
         parts += self.keywords
         if include_species and self.species:
             parts.append(COMMON_SPECIES.get(self.species, self.species))
-        if not self.platforms and not any(k.lower() == "spatial" for k in parts):
-            parts.append("spatial transcriptomics")
+        if not self.platforms:
+            parts.append("single-cell RNA-seq" if self.modality == "single-cell" else "spatial transcriptomics")
         return " ".join(dict.fromkeys(parts))
 
     def describe(self) -> str:
-        bits = []
+        bits = ["single-cell reference data" if self.modality == "single-cell" else "spatial data"]
         if self.platforms:
             bits.append("platform: " + " or ".join(self.platforms))
         if self.species:
@@ -75,14 +76,14 @@ class Query:
         if self.min_cells:
             bits.append(f"at least {self.min_cells:,} cells")
         if self.require_annotations:
-            bits.append("cell-type annotations required")
+            bits.append("cell-type labels required")
         if self.require_reference:
             bits.append("matching scRNA-seq reference wanted")
         if self.preservation:
             bits.append(self.preservation)
         if self.keywords:
             bits.append("keywords: " + " ".join(self.keywords))
-        return "; ".join(bits) or "any spatial transcriptomics dataset"
+        return "; ".join(bits)
 
 
 _NUM = r"(\d[\d,\.]*)\s*(k|K|thousand)?"
@@ -109,7 +110,8 @@ def _extract_min(text: str, noun: str) -> Optional[int]:
     return None
 
 
-def parse_query(text: str) -> Query:
+def parse_query(text: str, modality: Optional[str] = None) -> Query:
+    """modality: force "spatial" or "single-cell"; by default it is read from the text."""
     q = Query(text=text.strip())
     low = text.lower()
 
@@ -125,14 +127,30 @@ def parse_query(text: str) -> Query:
     q.require_reference = any(vocab.has_phrase(low, p) for p in vocab.REFERENCE_PHRASES)
     q.preservation = vocab.find_first(low, vocab.PRESERVATION)
 
+    # Spatial wins whenever a spatial platform or the word "spatial" appears; then a mention of
+    # scRNA-seq means "with a matching reference". Otherwise single-cell words switch modes.
+    found = vocab.modalities(low)
+    if modality in ("spatial", "single-cell"):
+        q.modality = modality
+    elif "spatial" in found or not found:
+        q.modality = "spatial"
+    else:
+        q.modality = "single-cell"
+    if q.modality == "single-cell":
+        q.require_reference = False
+        if re.search(r"\breferences?\b", low):
+            q.require_annotations = True  # a reference is only useful for annotation if it has labels
+
     # Whatever is left over becomes free-text keywords (e.g. "Atera", "TLS").
     covered = set()
     for table in (vocab.PLATFORMS, vocab.SPECIES, vocab.TISSUES, vocab.DISEASES, vocab.PRESERVATION):
         for phrases in table.values():
             for p in phrases:
                 covered.update(p.split())
-    for p in vocab.ANNOTATION_PHRASES + vocab.REFERENCE_PHRASES:
+    for p in vocab.ANNOTATION_PHRASES + vocab.REFERENCE_PHRASES + vocab.SINGLE_CELL_PHRASES + vocab.SPATIAL_PHRASES:
         covered.update(re.split(r"[\s-]+", p))
+        covered.add(p)
+    covered.update({"reference", "references", "atlas", "rna-seq", "rna", "seq", "sc", "sn"})
     tokens = re.findall(r"[A-Za-z][A-Za-z0-9\-\+]*", text)
     for tok in tokens:
         t = tok.lower()

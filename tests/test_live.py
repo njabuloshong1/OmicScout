@@ -14,3 +14,16 @@ def test_repository_answers(name):
     assert isinstance(results, list)
     if results:
         assert results[0].title and results[0].url.startswith("http")
+
+
+def test_cellxgene_live():
+    [src] = get_sources(["cellxgene"])
+    hits = src.search(parse_query("human lung scRNA-seq reference"), limit=3)
+    assert hits and hits[0].files and hits[0].get("annotations")
+
+
+def test_papers_live():
+    from spatial_data_agent import papers
+    res = papers.search("Xenium cell type annotation", limit=5)
+    assert res.papers, res.errors
+    assert not res.errors, res.errors
