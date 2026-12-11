@@ -1,4 +1,6 @@
-"""Vendor data portals (10x Genomics, Vizgen, Bruker/NanoString).
+"""Vendor data portals without a searchable API (Vizgen, Bruker/NanoString).
+
+10x Genomics is searched directly instead (see ``tenx.py``).
 
 These portals have no public search API and put downloads behind sign-up
 forms or license pages, so the agent does not scrape them. Instead it points
@@ -15,12 +17,6 @@ from ..query import Query
 from .base import Source
 
 PORTALS = [
-    {
-        "platforms": {"Xenium", "Visium", "Visium HD"},
-        "accession": "10x-datasets",
-        "title": "10x Genomics public datasets portal (Xenium, Visium, Visium HD)",
-        "url": "https://www.10xgenomics.com/datasets",
-    },
     {
         "platforms": {"MERSCOPE"},
         "accession": "vizgen-data-release",

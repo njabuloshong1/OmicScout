@@ -128,10 +128,15 @@ def discover(root: Path) -> List[Sample]:
     samples = [s for s in groups.values() if s.platform != "unknown"]
     leftovers = [s for s in groups.values() if s.platform == "unknown"]
     for lo in leftovers:
-        for s in samples:
-            if s.folder == lo.folder:
-                for role, p in lo.files.items():
-                    s.files.setdefault(role, p)
+        # Same folder first; otherwise the closest sample folder above it (10x ships Visium
+        # positions in a separate *_spatial.tar.gz that unpacks into its own subfolder).
+        owners = [s for s in samples if s.folder == lo.folder] or \
+                 sorted([s for s in samples if s.folder in lo.folder.parents], key=lambda s: -len(s.folder.parts))[:1]
+        if len(owners) > 1 and "tissue_positions" in lo.files:
+            continue  # ambiguous: several matrices share this folder
+        for s in owners:
+            for role, p in lo.files.items():
+                s.files.setdefault(role, p)
     # Xenium may ship its matrix as cell_feature_matrix/ (MTX) next to experiment.xenium.
     for x in [s for s in samples if s.platform == "Xenium" and "xenium_matrix" not in s.files]:
         for m in [s for s in samples if s.platform == "10x MTX"]:

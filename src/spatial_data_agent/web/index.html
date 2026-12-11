@@ -131,7 +131,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const size = n => { if (n == null) return "unknown size"; const u=["B","KB","MB","GB","TB"]; let i=0; while (n>=1024 && i<4) { n/=1024; i++; } return (i? n.toFixed(1): n) + " " + u[i]; };
 const EXAMPLES = ["Xenium", "MERSCOPE", "CosMx ovarian cancer", "human lung cancer Xenium with at least 1000 genes",
   "annotated breast cancer spatial datasets", "human lung scRNA-seq reference", "single-cell atlas of ovarian cancer", "Visium HD colorectal cancer"];
-const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["cellxgene","CELLxGENE"],["atlas","ST Atlas"],["vendor","Vendor portals"]];
+const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["cellxgene","CELLxGENE"],["atlas","ST Atlas"],["10x","10x Genomics"],["vendor","Vendor portals"]];
 const FIELDS = [["modality","Data type"],["platform","Platform"],["platform_from_files","Platform (file names)"],["assay","Assay"],["species","Species"],["tissue","Tissue"],["disease","Condition"],
   ["n_samples","Samples"],["n_cells","Cells"],["n_genes","Genes"],["annotations","Annotations"],["n_cell_types","Cell types"],["panel","Panel"],["resolution","Resolution"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
 let current = null;

@@ -106,6 +106,7 @@ def test_dryad(monkeypatch):
 
 
 def test_vendor_portals_only_for_requested_platform():
-    assert [d.accession for d in VendorPortals().search(Q)] == ["10x-datasets"]
+    assert VendorPortals().search(Q) == []  # 10x is searched directly now
+    mer = VendorPortals().search(parse_query("MERSCOPE mouse brain"))
+    assert [d.accession for d in mer] == ["vizgen-data-release"] and mer[0].download == "manual"
     assert VendorPortals().search(parse_query("lung cancer")) == []
-    assert VendorPortals().search(Q)[0].download == "manual"

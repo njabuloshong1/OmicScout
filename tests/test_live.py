@@ -41,3 +41,11 @@ def test_author_search_live():
     from spatial_data_agent import papers
     res = papers.search("", author="Shongwe", limit=10, sources=("openalex", "crossref"))
     assert res.papers, res.errors
+
+
+def test_10x_live():
+    [src] = get_sources(["10x"])
+    hits = src.search(parse_query("human lung Xenium"), limit=5)
+    assert hits, "10x search returned nothing"
+    src.list_files(hits[0])
+    assert hits[0].files, hits[0].warnings

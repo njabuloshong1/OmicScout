@@ -14,12 +14,16 @@ It works from the command line or in your browser (`sda serve`), runs on Windows
 ## What it does
 
 1. **Understands the request.** It pulls out platform, species, tissue, condition, minimum genes or cells, whether annotations or an scRNA-seq reference are required, and FFPE versus fresh frozen. Words it doesn't recognize (a new platform name, say) are kept as search keywords.
-2. **Searches several repositories at once:** NCBI GEO, Zenodo, Figshare, EMBL-EBI BioStudies (including ArrayExpress), Dryad, CZ CELLxGENE Discover and the [Spatial Transcriptomics Data Atlas](https://spatial.kilianmaire.com/) (a curated catalog of published spatial studies by Kilian Maire). For Xenium, Visium, MERSCOPE and CosMx it also points you to the vendor's data portal (10x Genomics, Vizgen, Bruker). Those portals are browsed by hand because their downloads sit behind sign-up or license pages.
+2. **Searches several repositories at once:** NCBI GEO, Zenodo, Figshare, EMBL-EBI BioStudies (including ArrayExpress), Dryad, CZ CELLxGENE Discover, 10x Genomics public datasets and the [Spatial Transcriptomics Data Atlas](https://spatial.kilianmaire.com/) (a curated catalog of published spatial studies by Kilian Maire). For MERSCOPE and CosMx it also points you to the Vizgen and Bruker data portals, which are browsed by hand because their downloads sit behind sign-up pages.
 3. **Ranks and explains.** Every result comes with the reasons for its score ("+ platform Xenium", "- only 377 genes < 1,000", "? species not stated"). It merges duplicates that share a DOI and warns when a record's title disagrees with its files (for example, a "Xenium" record that contains Visium HD archives).
 4. **Downloads safely.** Before downloading it checks total size against your limit and your free disk space. It filters files by pattern, resumes interrupted downloads, verifies checksums when the repository publishes them, extracts archives safely and never downloads the same file twice.
 5. **Inspects the files.** It recognizes Xenium, Visium, Visium HD, MERSCOPE, CosMx, `.h5ad` and 10x MTX outputs, including GEO-style sample prefixes and gzipped files. It measures cells, genes (with control probes counted separately), the gene panel, transcripts and genes per cell, sparsity, raw versus normalized values, spatial coordinates and any existing cell-type annotations.
 6. **Prepares the data for analysis.** It writes `.h5ad` files (counts in `X`, coordinates in `obsm["spatial"]`, metadata and annotations in `obs`) ready for Scanpy, Squidpy or annotation tools, plus QC figures, an optional Leiden/UMAP clustering, and a Markdown + JSON report.
 7. **Remembers.** A local catalog keeps everything you have searched, downloaded and inspected.
+
+### 10x Genomics datasets
+
+Xenium, Visium, Visium HD and Chromium (single-cell) example datasets from 10x Genomics are searched with their curated platform, tissue, species, disease and preservation details, and downloaded directly. Xenium output bundles can be many GB, so check the size first and consider `--exclude "*xe_outs.zip" "*.ome.tif"` (the `xe_outs` file is a smaller Xenium Explorer copy of the same run). This uses the search the 10x website itself uses, which is not a documented public API, so a site redesign could break this one source. Check 10x's terms of use before redistributing their data.
 
 ### Spatial Transcriptomics Data Atlas
 
@@ -153,11 +157,11 @@ Any of these may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be 
 ## Limits (read these)
 
 - Search quality depends on repository metadata, which is often thin. Treat ○ inferred values as hints until files are inspected.
-- Vendor portals are not scraped; the agent links to them.
+- The Vizgen and Bruker portals are not scraped; the agent links to them.
 - Controlled-access data (dbGaP, EGA) is out of scope.
 - Very large datasets (hundreds of GB) are supported by the downloader, but inspection loads the expression matrix into memory. Use `--include` to fetch only the cell-level outputs (e.g. `"*cell_feature_matrix*" "*cells*" "*experiment.xenium"`) and skip transcripts and images.
 - Large single-cell atlases (millions of cells) are listed and downloaded fine, but inspecting them needs a lot of memory. Pick a tissue-specific dataset for references where you can.
-- Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection. GEO, Figshare, BioStudies and Dryad answered `pytest -m live` on Windows. CELLxGENE, the ST Atlas, Europe PMC, OpenAlex and Unpaywall have not been run live from this build yet: run `pytest -m live` to check them. If a service changes its API, that one connector fails and the others carry on.
+- Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection. GEO, Figshare, BioStudies and Dryad answered `pytest -m live` on Windows. CELLxGENE, the ST Atlas and paper search also passed live on Windows; the 10x Genomics source is new, so run `pytest -m live` to check it: run `pytest -m live` to check them. If a service changes its API, that one connector fails and the others carry on.
 
 ## Development
 
