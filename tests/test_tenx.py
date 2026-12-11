@@ -76,3 +76,18 @@ def test_visium_download_layout(tmp_path):
     rep = inspector.inspect_path(root)
     [s] = rep["samples"]
     assert s["platform"] == "Visium" and s["spatial_coordinates"] and s["n_cells"] == 150
+
+
+def test_refusal_falls_back_to_link(monkeypatch):
+    calls = []
+    def refuse(url, **kw):
+        calls.append(kw.get("retries"))
+        raise http.HttpError(url, 429, "HTTP error")
+    monkeypatch.setattr(http, "get_json", refuse)
+    [d] = TenX().search(parse_query("human lung Xenium"))
+    assert d.download == "manual" and d.url == "https://www.10xgenomics.com/datasets?search=Xenium+lung"
+    assert "429" in d.warnings[0] and calls == [1]  # no slow retry loop on a refusal
+    monkeypatch.setattr(http, "get_text", lambda url, **kw: (_ for _ in ()).throw(http.HttpError(url, 403, "x")))
+    page = to_dataset(XEN)
+    TenX().list_files(page)
+    assert page.download == "manual" and page.files == [] and "403" in page.warnings[0]

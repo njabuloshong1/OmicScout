@@ -23,7 +23,7 @@ It works from the command line or in your browser (`sda serve`), runs on Windows
 
 ### 10x Genomics datasets
 
-Xenium, Visium, Visium HD and Chromium (single-cell) example datasets from 10x Genomics are searched with their curated platform, tissue, species, disease and preservation details, and downloaded directly. Xenium output bundles can be many GB, so check the size first and consider `--exclude "*xe_outs.zip" "*.ome.tif"` (the `xe_outs` file is a smaller Xenium Explorer copy of the same run). This uses the search the 10x website itself uses, which is not a documented public API, so a site redesign could break this one source. Check 10x's terms of use before redistributing their data.
+Xenium, Visium, Visium HD and Chromium (single-cell) example datasets from 10x Genomics are searched with their curated platform, tissue, species, disease and preservation details, and downloaded directly. Xenium output bundles can be many GB, so check the size first and consider `--exclude "*xe_outs.zip" "*.ome.tif"` (the `xe_outs` file is a smaller Xenium Explorer copy of the same run). This uses the search the 10x website itself uses, which is not a documented public API. **10x may refuse automated requests** (in testing on Windows it answered "429 Too Many Requests" to the tool while the same search worked in a browser). The agent respects that and does not disguise itself as a browser: it shows a link to the same search on the 10x website instead, and you can check files you download there with `sda inspect`. Check 10x's terms of use before redistributing their data.
 
 ### Spatial Transcriptomics Data Atlas
 
@@ -161,7 +161,7 @@ Any of these may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be 
 - Controlled-access data (dbGaP, EGA) is out of scope.
 - Very large datasets (hundreds of GB) are supported by the downloader, but inspection loads the expression matrix into memory. Use `--include` to fetch only the cell-level outputs (e.g. `"*cell_feature_matrix*" "*cells*" "*experiment.xenium"`) and skip transcripts and images.
 - Large single-cell atlases (millions of cells) are listed and downloaded fine, but inspecting them needs a lot of memory. Pick a tissue-specific dataset for references where you can.
-- Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection. GEO, Figshare, BioStudies and Dryad answered `pytest -m live` on Windows. CELLxGENE, the ST Atlas and paper search also passed live on Windows; the 10x Genomics source is new, so run `pytest -m live` to check it: run `pytest -m live` to check them. If a service changes its API, that one connector fails and the others carry on.
+- Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection. GEO, Figshare, BioStudies and Dryad answered `pytest -m live` on Windows. CELLxGENE, the ST Atlas and paper search also passed live on Windows; 10x Genomics refused automated search from the Windows test machine, so there the agent falls back to a link: run `pytest -m live` to check them. If a service changes its API, that one connector fails and the others carry on.
 
 ## Development
 

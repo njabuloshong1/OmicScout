@@ -47,5 +47,7 @@ def test_10x_live():
     [src] = get_sources(["10x"])
     hits = src.search(parse_query("human lung Xenium"), limit=5)
     assert hits, "10x search returned nothing"
+    if hits[0].download == "manual":
+        pytest.skip("10x Genomics refuses automated search from this network; the agent shows a link instead")
     src.list_files(hits[0])
     assert hits[0].files, hits[0].warnings

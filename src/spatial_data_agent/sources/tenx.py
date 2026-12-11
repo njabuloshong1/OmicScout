@@ -4,13 +4,17 @@ Covers Xenium, Visium, Visium HD and Chromium (single-cell) example datasets
 with curated metadata. Files are served directly from cf.10xgenomics.com.
 
 Note: this uses the JSON search endpoint that the 10x website itself calls. It
-is not a documented public API, so a site redesign can break this connector
-(the others keep working). Check 10x's terms of use before redistributing data.
+is not a documented public API. 10x may refuse automated requests to it (HTTP
+429/403); the agent respects that and does not pretend to be a browser. It then
+lists a link to the matching 10x search page instead, and files you download
+there by hand can be checked with ``sda inspect``. Check 10x's terms of use
+before redistributing data.
 """
 from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+import urllib.parse
 from typing import List
 
 from .. import http, vocab
@@ -82,22 +86,47 @@ def parse_file_links(html: str) -> List[RemoteFile]:
     return files
 
 
+REFUSED = (403, 429)
+
+
+def portal_link(terms: List[str], reason: str) -> Dataset:
+    """Fallback when 10x refuses automated search: point to the same search on their site."""
+    text = " ".join(terms)
+    url = SITE + "/datasets" + (f"?search={urllib.parse.quote_plus(text)}" if text else "")
+    ds = Dataset(source="10x Genomics", accession="portal-search" + (f"-{text.replace(' ', '-').lower()}" if text else ""),
+                 title=f"10x Genomics datasets matching \"{text}\" (open in your browser)" if text
+                 else "10x Genomics public datasets (open in your browser)",
+                 url=url, download="manual",
+                 description="10x Genomics did not allow an automated search just now. Open the link to browse "
+                             "and download; then run `sda inspect` (or Inspect a local folder) on the files.")
+    ds.files_listed = True
+    ds.warnings.append(reason)
+    return ds
+
+
 class TenX(Source):
     name = "10x Genomics"
     homepage = SITE + "/datasets"
 
     def _query(self, text: str) -> List[dict]:
         data = http.get_json(SEARCH, params={"document": "dataset", "search": text,
-                                             "sort": "publishedAt DESC", "offset": 0}, headers=dict(HEADERS))
+                                             "sort": "publishedAt DESC", "offset": 0},
+                             headers=dict(HEADERS), retries=1)  # a refusal is a policy, not a hiccup
         return ((data or {}).get("data") or {}).get("results") or []
 
     def search(self, query: Query, limit: int = 20) -> List[Dataset]:
         terms = [vocab.PLATFORM_SEARCH_TERMS.get(p, [p])[0] for p in query.platforms] + query.tissues + query.keywords
         if query.modality == "single-cell" and not query.platforms:
             terms.insert(0, "single cell")
-        results = self._query(" ".join(terms)) if terms else self._query("")
-        if not results and len(terms) > 1:
-            results = self._query(terms[0])  # 10x full-text search is strict; widen, then filter below
+        try:
+            results = self._query(" ".join(terms)) if terms else self._query("")
+            if not results and len(terms) > 1:
+                results = self._query(terms[0])  # 10x full-text search is strict; widen, then filter below
+        except http.HttpError as exc:
+            if exc.status in REFUSED:
+                return [portal_link(terms, f"10x Genomics refused the automated search (HTTP {exc.status}); "
+                                           "showing a link to the same search on their website.")]
+            raise
         out = []
         for r in results:
             ds = to_dataset(r)
@@ -112,10 +141,14 @@ class TenX(Source):
 
     def list_files(self, ds: Dataset) -> None:
         ds.files_listed = True
+        if ds.download == "manual":
+            return
         try:
-            html = http.get_text(ds.url, headers={"Accept": "text/html", "Accept-Language": "en"})
+            html = http.get_text(ds.url, headers={"Accept": "text/html", "Accept-Language": "en"}, retries=1)
         except http.HttpError as exc:
-            ds.warnings.append(f"Could not read the 10x dataset page: {str(exc)[:100]}")
+            ds.download = "manual"
+            ds.warnings.append(f"10x did not allow reading the dataset page automatically (HTTP {exc.status}). "
+                               "Open the page to download the files, then inspect them locally.")
             return
         ds.files = parse_file_links(html)
         if not ds.files:
