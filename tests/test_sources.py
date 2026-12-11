@@ -1,15 +1,15 @@
 """Connector tests against recorded API responses (no network)."""
 import pytest
 
-from spatial_data_agent import http
-from spatial_data_agent.query import parse_query
-from spatial_data_agent.sources import geo as geo_mod
-from spatial_data_agent.sources.biostudies import BioStudies
-from spatial_data_agent.sources.dryad import Dryad
-from spatial_data_agent.sources.figshare import Figshare
-from spatial_data_agent.sources.geo import GEO, build_term, parse_filelist, parse_listing, suppl_url
-from spatial_data_agent.sources.vendors import VendorPortals
-from spatial_data_agent.sources.zenodo import Zenodo
+from omicscout import http
+from omicscout.query import parse_query
+from omicscout.sources import geo as geo_mod
+from omicscout.sources.biostudies import BioStudies
+from omicscout.sources.dryad import Dryad
+from omicscout.sources.figshare import Figshare
+from omicscout.sources.geo import GEO, build_term, parse_filelist, parse_listing, suppl_url
+from omicscout.sources.vendors import VendorPortals
+from omicscout.sources.zenodo import Zenodo
 
 Q = parse_query("human lung cancer Xenium with at least 1000 genes")
 

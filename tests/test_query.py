@@ -1,4 +1,4 @@
-from spatial_data_agent.query import parse_query
+from omicscout.query import parse_query
 
 
 def test_full_request():

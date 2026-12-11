@@ -1,11 +1,11 @@
 """Spatial Transcriptomics Data Atlas connector (recorded response, no network)."""
-from spatial_data_agent import http
-from spatial_data_agent.agent import Agent
-from spatial_data_agent.catalog import Catalog
-from spatial_data_agent.models import Dataset, RemoteFile
-from spatial_data_agent.query import parse_query
-from spatial_data_agent.sources import get_sources
-from spatial_data_agent.sources.statlas import STAtlas, linked_uids, panel_size, to_dataset
+from omicscout import http
+from omicscout.agent import Agent
+from omicscout.catalog import Catalog
+from omicscout.models import Dataset, RemoteFile
+from omicscout.query import parse_query
+from omicscout.sources import get_sources
+from omicscout.sources.statlas import STAtlas, linked_uids, panel_size, to_dataset
 
 STUDY = {
     "atlas_id": "STA-01263", "id": "MED:39003323",
@@ -62,7 +62,7 @@ def test_search_params_and_local_filter(monkeypatch):
 
 
 def test_files_come_from_linked_records(monkeypatch):
-    from spatial_data_agent.sources import geo, zenodo
+    from omicscout.sources import geo, zenodo
     def geo_get(self, acc):
         d = Dataset("GEO", acc, "GEO record", "u")
         d.files = [RemoteFile("GSE264425_RAW.tar", "https://x/raw.tar", 10)]

@@ -5,14 +5,14 @@ import pandas as pd
 import scipy.sparse as sp
 
 import synth
-from spatial_data_agent import http, inspector
-from spatial_data_agent.models import Dataset
-from spatial_data_agent.query import parse_query
-from spatial_data_agent.rank import rank
-from spatial_data_agent.infer import apply_text_inference
-from spatial_data_agent.sources import cellxgene
-from spatial_data_agent.sources.geo import build_term
-from spatial_data_agent.workflow import analyze_folder
+from omicscout import http, inspector
+from omicscout.models import Dataset
+from omicscout.query import parse_query
+from omicscout.rank import rank
+from omicscout.infer import apply_text_inference
+from omicscout.sources import cellxgene
+from omicscout.sources.geo import build_term
+from omicscout.workflow import analyze_folder
 
 RECORDS = [
     {"dataset_id": "aaa", "title": "Human lung cell atlas (core)", "cell_count": 584944,

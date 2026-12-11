@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spatial Data Agent - first run sets everything up, then opens the browser interface.
+# OmicScout - first run sets everything up, then opens the browser interface.
 set -e
 cd "$(dirname "$0")"
 if [ ! -x .venv/bin/python ]; then
@@ -8,4 +8,4 @@ if [ ! -x .venv/bin/python ]; then
   .venv/bin/python -m pip install --upgrade pip
   .venv/bin/python -m pip install -e ".[standard]"
 fi
-exec .venv/bin/sda serve
+exec .venv/bin/omicscout serve

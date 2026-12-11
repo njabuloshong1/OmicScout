@@ -7,13 +7,14 @@ Sources (all free, no key):
 * OpenAlex    - broad scholarly index with citation counts and open-access locations.
 * Crossref    - every paper with a DOI, listed as soon as it is published; best
                 for engineering and computer-science venues (IEEE, ACM, Springer...).
-* Unpaywall   - finds a legal open-access PDF for a DOI (needs ``SDA_EMAIL``).
+* Unpaywall   - finds a legal open-access PDF for a DOI (needs ``OMICSCOUT_EMAIL``).
 
 Only legally open-access PDFs are downloaded. Paywalled papers are listed with
 a link so you can open them through your library.
 """
 from __future__ import annotations
 
+from .config import env
 import re
 import os
 import urllib.parse
@@ -234,7 +235,7 @@ def _openalex_paper(w: dict) -> Paper:
 
 def search_openalex(query: str, limit: int = 25, oa_only: bool = False,
                     author: Optional[str] = None) -> List[Paper]:
-    params = {"per-page": min(limit, 200), "mailto": os.environ.get("SDA_EMAIL")}
+    params = {"per-page": min(limit, 200), "mailto": env("EMAIL")}
     if query:
         params["search"] = query  # matches titles, abstracts and full text, but not author names
     filters = []
@@ -276,7 +277,7 @@ def _crossref_paper(it: dict) -> Paper:
 
 def search_crossref(query: str, limit: int = 25, oa_only: bool = False,
                     author: Optional[str] = None) -> List[Paper]:
-    params = {"rows": min(limit, 100), "mailto": os.environ.get("SDA_EMAIL"),
+    params = {"rows": min(limit, 100), "mailto": env("EMAIL"),
               "select": "DOI,title,author,container-title,published,published-print,published-online,issued,"
                         "created,abstract,URL,link,is-referenced-by-count,type"}
     if query:
@@ -300,7 +301,7 @@ def lookup_any(identifier: str) -> Optional[Paper]:
     if not ident.startswith("10."):
         return None
     try:
-        return _openalex_paper(http.get_json(f"{OPENALEX}/doi:{ident}", params={"mailto": os.environ.get("SDA_EMAIL")}))
+        return _openalex_paper(http.get_json(f"{OPENALEX}/doi:{ident}", params={"mailto": env("EMAIL")}))
     except http.HttpError:
         pass
     try:
@@ -323,7 +324,7 @@ def split_author(text: str) -> Tuple[str, Optional[str]]:
 
 
 def unpaywall_pdf(doi: str) -> Optional[str]:
-    email = os.environ.get("SDA_EMAIL")
+    email = env("EMAIL")
     if not doi or not email:
         return None
     try:

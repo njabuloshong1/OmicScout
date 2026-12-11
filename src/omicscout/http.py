@@ -17,7 +17,7 @@ from typing import Any, Dict, Optional
 
 from . import __version__
 
-USER_AGENT = f"spatial-data-agent/{__version__} (+https://github.com/spatial-data-agent)"
+USER_AGENT = f"omicscout/{__version__} (+https://github.com/omicscout)"
 DEFAULT_TIMEOUT = 30
 _MIN_INTERVAL = {"eutils.ncbi.nlm.nih.gov": 0.34, "ftp.ncbi.nlm.nih.gov": 0.2}
 _last_call: Dict[str, float] = {}

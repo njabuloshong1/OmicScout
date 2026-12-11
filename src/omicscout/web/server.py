@@ -1,4 +1,4 @@
-"""Browser interface served by the standard library (``sda serve``).
+"""Browser interface served by the standard library (``omicscout serve``).
 
 Binds to 127.0.0.1 by default so only your own computer can reach it.
 """
@@ -254,7 +254,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765, home: Optional[Path] = None
     app = App(home)
     httpd = ThreadingHTTPServer((host, port), make_handler(app))
     url = f"http://{host}:{port}/"
-    print(f"Spatial Data Agent is running at {url}  (Ctrl+C to stop)")
+    print(f"OmicScout is running at {url}  (Ctrl+C to stop)")
     print(f"Catalog: {app.catalog.path}   Downloads: {app.catalog.data_dir}")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

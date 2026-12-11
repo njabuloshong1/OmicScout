@@ -6,7 +6,7 @@ These portals have no public search API and put downloads behind sign-up
 forms or license pages, so the agent does not scrape them. Instead it points
 the user to the right portal when they ask for that platform. Files you
 download from a portal by hand can still be inspected and cataloged with
-``sda inspect``.
+``omicscout inspect``.
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ class VendorPortals(Source):
                 title=portal["title"],
                 url=portal["url"],
                 description="Vendor-hosted example datasets. Browse and download by hand "
-                            "(sign-up form or license page); then run `sda inspect` on the folder.",
+                            "(sign-up form or license page); then run `omicscout inspect` on the folder.",
                 download="manual",
             )
             ds.set("platform", sorted(portal["platforms"]), REPORTED, "vendor portal")

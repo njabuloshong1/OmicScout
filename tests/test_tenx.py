@@ -6,11 +6,11 @@ import pandas as pd
 import scipy.sparse as sp
 
 import synth
-from spatial_data_agent import http, inspector
-from spatial_data_agent.download import extract_archive
-from spatial_data_agent.query import parse_query
-from spatial_data_agent.sources import get_sources
-from spatial_data_agent.sources.tenx import TenX, parse_file_links, to_dataset
+from omicscout import http, inspector
+from omicscout.download import extract_archive
+from omicscout.query import parse_query
+from omicscout.sources import get_sources
+from omicscout.sources.tenx import TenX, parse_file_links, to_dataset
 
 XEN = {"slug": "xenium-human-lung-cancer-post-xenium-technote", "path": "/datasets/xenium-human-lung-cancer-post-xenium-technote",
        "title": "Post-Xenium Technical Note: Xenium v1 and Xenium Prime 5K for FFPE Human Lung Cancer",

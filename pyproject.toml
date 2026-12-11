@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "spatial-data-agent"
+name = "omicscout"
 version = "0.3.0"
 description = "Find, download and characterize public spatial transcriptomics and single-cell datasets, and the papers behind them."
 readme = "README.md"
@@ -21,19 +21,19 @@ dependencies = []  # searching and downloading use only the standard library
 
 [project.optional-dependencies]
 analysis = ["numpy>=1.23", "pandas>=1.5", "scipy>=1.9", "h5py>=3.7", "pyarrow>=10", "anndata>=0.9", "openpyxl>=3"]
-standard = ["spatial-data-agent[analysis]", "matplotlib>=3.6"]
-plots = ["spatial-data-agent[standard]", "scanpy>=1.9", "igraph", "leidenalg"]
-all = ["spatial-data-agent[plots]"]
-dev = ["spatial-data-agent[standard]", "pytest>=7"]
+standard = ["omicscout[analysis]", "matplotlib>=3.6"]
+plots = ["omicscout[standard]", "scanpy>=1.9", "igraph", "leidenalg"]
+all = ["omicscout[plots]"]
+dev = ["omicscout[standard]", "pytest>=7"]
 
 [project.scripts]
-sda = "spatial_data_agent.cli:main"
+omicscout = "omicscout.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-spatial_data_agent = ["web/index.html"]
+omicscout = ["web/index.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

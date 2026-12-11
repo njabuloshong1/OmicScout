@@ -5,7 +5,7 @@ Thanks for helping. The project aims to stay easy to install (searching needs no
 ## Layout
 
 ```
-src/spatial_data_agent/
+src/omicscout/
   query.py       plain-language request -> structured Query (rule-based)
   llm.py         optional LLM refinement, validated against vocab.py
   vocab.py       platforms, species, tissues, conditions and their synonyms
@@ -20,8 +20,8 @@ src/spatial_data_agent/
   analysis.py    .h5ad conversion, QC figures, optional Scanpy clustering
   report.py      Markdown / JSON reports
   workflow.py    end-to-end steps shared by the CLI and the web UI
-  cli.py         `sda` command
-  web/           `sda serve` (standard-library HTTP server + one HTML page)
+  cli.py         `omicscout` command
+  web/           `omicscout serve` (standard-library HTTP server + one HTML page)
 tests/           offline tests; synth.py writes small datasets in each vendor's layout
 ```
 

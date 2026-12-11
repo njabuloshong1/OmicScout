@@ -8,7 +8,7 @@ single cells. Supported inputs, in order of preference:
    GeomxTools does; single-probe targets keep their raw count.
 2. DCC files without a PKC: probe-level counts are reported, genes cannot be
    named. Put the matching PKC (from Bruker's website) in the folder, or in
-   ``SDA_PKC_DIR`` / ``~/.spatial-data-agent/pkc``.
+   ``OMICSCOUT_PKC_DIR`` / ``~/.omicscout/pkc``.
 3. A processed target count matrix (genes x AOIs) in .txt/.csv/.tsv/.xlsx.
 
 An annotation / segment sheet next to the data (AOI metadata such as segment
@@ -16,6 +16,7 @@ labels, ROI type, nuclei counts, ROI coordinates) is joined automatically.
 """
 from __future__ import annotations
 
+from .config import env
 import gzip
 import json
 import os
@@ -86,7 +87,7 @@ def read_pkc(path: Path) -> Tuple[Dict[str, Tuple[str, bool]], str]:
 
 def pkc_search_dirs() -> List[Path]:
     from .catalog import default_home
-    dirs = [Path(os.environ["SDA_PKC_DIR"])] if os.environ.get("SDA_PKC_DIR") else []
+    dirs = [Path(env("PKC_DIR"))] if env("PKC_DIR") else []
     return dirs + [default_home() / "pkc"]
 
 
@@ -188,7 +189,7 @@ def assemble(dccs: List[Path], pkcs: List[Path], matrices: List[Path], annots: L
         else:
             info["warning"] = ("No PKC file found, so probes cannot be mapped to genes; counts are per probe "
                                "(RTS IDs). Download the matching PKC from Bruker (for example the Human Whole "
-                               "Transcriptome Atlas PKC) and put it in this folder or in ~/.spatial-data-agent/pkc.")
+                               "Transcriptome Atlas PKC) and put it in this folder or in ~/.omicscout/pkc.")
             X, genes = P, probes
     elif matrices:
         def preference(p: Path) -> int:

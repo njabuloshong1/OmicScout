@@ -2,10 +2,10 @@
 
 Set one of these to enable it:
 
-* ``ANTHROPIC_API_KEY`` - uses Anthropic's Messages API (model: ``SDA_LLM_MODEL``,
+* ``ANTHROPIC_API_KEY`` - uses Anthropic's Messages API (model: ``OMICSCOUT_LLM_MODEL``,
   default ``claude-haiku-4-5``).
-* ``OPENAI_API_KEY`` or ``SDA_LLM_BASE_URL`` - any OpenAI-compatible chat API,
-  including a local Ollama server (``SDA_LLM_BASE_URL=http://localhost:11434/v1``).
+* ``OPENAI_API_KEY`` or ``OMICSCOUT_LLM_BASE_URL`` - any OpenAI-compatible chat API,
+  including a local Ollama server (``OMICSCOUT_LLM_BASE_URL=http://localhost:11434/v1``).
 
 The LLM only *interprets the request*. Its output is validated against the
 controlled vocabularies, and searching, downloading and analysis stay
@@ -13,6 +13,7 @@ deterministic, so results are reproducible.
 """
 from __future__ import annotations
 
+from .config import env
 import json
 import os
 import re
@@ -33,11 +34,11 @@ Request: {text}"""
 
 def enabled() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY")
-                or os.environ.get("SDA_LLM_BASE_URL"))
+                or env("LLM_BASE_URL"))
 
 
 def _call(prompt: str) -> str:
-    model = os.environ.get("SDA_LLM_MODEL")
+    model = env("LLM_MODEL")
     if os.environ.get("ANTHROPIC_API_KEY"):
         data = http.post_json(
             "https://api.anthropic.com/v1/messages",
@@ -47,7 +48,7 @@ def _call(prompt: str) -> str:
             timeout=60,
         )
         return "".join(b.get("text", "") for b in data.get("content", []))
-    base = (os.environ.get("SDA_LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    base = (env("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
     headers = {}
     if os.environ.get("OPENAI_API_KEY"):
         headers["Authorization"] = "Bearer " + os.environ["OPENAI_API_KEY"]

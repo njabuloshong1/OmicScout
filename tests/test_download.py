@@ -9,9 +9,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from spatial_data_agent import download as dl
-from spatial_data_agent.catalog import Catalog
-from spatial_data_agent.models import Dataset, RemoteFile
+from omicscout import download as dl
+from omicscout.catalog import Catalog
+from omicscout.models import Dataset, RemoteFile
 
 
 class RangeHandler(SimpleHTTPRequestHandler):
@@ -104,7 +104,7 @@ def test_safe_name():
 
 def test_http_retries_busy_server(tmp_path):
     from http.server import BaseHTTPRequestHandler
-    from spatial_data_agent import http as H
+    from omicscout import http as H
     calls = []
 
     class Busy(BaseHTTPRequestHandler):

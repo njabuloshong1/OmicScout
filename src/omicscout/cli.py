@@ -1,4 +1,4 @@
-"""Command line interface: ``sda <command>``. Run ``sda --help`` for details."""
+"""Command line interface: ``omicscout <command>``. Run ``omicscout --help`` for details."""
 from __future__ import annotations
 
 import argparse
@@ -88,7 +88,7 @@ def print_results(result, show: int) -> None:
         print(f"\n… {len(result.datasets) - show} more (use --show {len(result.datasets)})")
     if result.hidden:
         print(f"({result.hidden} weak matches hidden; add --all to see them)")
-    print("\nNext: sda show <id>   ·   sda download <id>   ·   sda run \"<request>\" to do it all")
+    print("\nNext: omicscout show <id>   ·   omicscout download <id>   ·   omicscout run \"<request>\" to do it all")
 
 
 def cmd_search(args) -> int:
@@ -111,7 +111,7 @@ def cmd_search(args) -> int:
 def _get(cat: Catalog, uid: str):
     ds = cat.get(uid)
     if ds is None:
-        print(f"Unknown dataset '{uid}'. Run `sda search` first, or check `sda catalog`.", file=sys.stderr)
+        print(f"Unknown dataset '{uid}'. Run `omicscout search` first, or check `omicscout catalog`.", file=sys.stderr)
     return ds
 
 
@@ -245,7 +245,7 @@ def cmd_papers(args) -> int:
     if args.download:
         got = sum(1 for p in res.papers if p.pdf_path)
         print(f"\n{got} of {len(res.papers)} PDFs downloaded (only legal open-access copies are fetched).")
-    print("\nNext: sda paper <key> --datasets   ·   sda paper <key> --download")
+    print("\nNext: omicscout paper <key> --datasets   ·   omicscout paper <key> --download")
     return 0
 
 
@@ -276,7 +276,7 @@ def cmd_paper(args) -> int:
                 for a in ids:
                     ds = agent.get_by_accession(kind, a)
                     if ds:
-                        print(f"  {kind:<24} {a:<28} -> sda show {ds.uid}   ({ds.title[:60]})")
+                        print(f"  {kind:<24} {a:<28} -> omicscout show {ds.uid}   ({ds.title[:60]})")
                     else:
                         print(f"  {kind:<24} {a}")
     cat.save_paper(p)
@@ -305,7 +305,7 @@ def cmd_catalog(args) -> int:
     cat = _catalog(args)
     rows = cat.list(args.text or "")
     if not rows:
-        print("Catalog is empty. Run `sda search` first.")
+        print("Catalog is empty. Run `omicscout search` first.")
         return 0
     print(f"{len(rows)} dataset(s) in {cat.path}\n")
     for r in rows:
@@ -328,10 +328,10 @@ def cmd_serve(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="sda", description="Find, download and characterize public spatial "
-                                "transcriptomics and single-cell datasets, and the papers behind them.")
-    p.add_argument("--version", action="version", version=f"spatial-data-agent {__version__}")
-    p.add_argument("--home", help="where the catalog and downloads live (default ~/.spatial-data-agent or $SDA_HOME)")
+    p = argparse.ArgumentParser(prog="omicscout", description="OmicScout: find, download and characterize public spatial "
+                                "transcriptomics, single-cell, GeoMx and cancer genomics data, and the papers behind them.")
+    p.add_argument("--version", action="version", version=f"omicscout {__version__}")
+    p.add_argument("--home", help="where the catalog and downloads live (default ~/.omicscout or $OMICSCOUT_HOME)")
     sub = p.add_subparsers(dest="command", required=True)
 
     def add_search_opts(sp):

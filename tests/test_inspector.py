@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 
 import synth
-from spatial_data_agent import inspector
-from spatial_data_agent.analysis import qc_figures, to_h5ad
-from spatial_data_agent.models import Dataset
-from spatial_data_agent.workflow import analyze_folder
+from omicscout import inspector
+from omicscout.analysis import qc_figures, to_h5ad
+from omicscout.models import Dataset
+from omicscout.workflow import analyze_folder
 
 N_GENES = len(synth.GENES)
 

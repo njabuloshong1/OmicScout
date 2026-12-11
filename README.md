@@ -1,15 +1,17 @@
-# Spatial Data Agent
+# OmicScout
 
 Describe the spatial transcriptomics data, single-cell reference, cancer genomics data or research papers you need in plain language. The agent searches public repositories, ranks what it finds, downloads what you choose and reports what is actually inside the files.
 
 ```
-sda search "human lung cancer Xenium datasets with at least 1,000 genes"
-sda search "human lung scRNA-seq reference with at least 50,000 cells"
-sda papers "cell type annotation spatial transcriptomics benchmark" --download
-sda download Zenodo:13207308 --analyze
+omicscout search "human lung cancer Xenium datasets with at least 1,000 genes"
+omicscout search "human lung scRNA-seq reference with at least 50,000 cells"
+omicscout papers "cell type annotation spatial transcriptomics benchmark" --download
+omicscout download Zenodo:13207308 --analyze
 ```
 
-It works from the command line or in your browser (`sda serve`), runs on Windows, macOS and Linux, and needs no API key or GPU.
+OmicScout was previously called Spatial Data Agent: settings named `SDA_…` (such as `SDA_EMAIL`) still work alongside the new `OMICSCOUT_…` names, and an existing `~/.spatial-data-agent` folder is moved to `~/.omicscout` automatically.
+
+It works from the command line or in your browser (`omicscout serve`), runs on Windows, macOS and Linux, and needs no API key or GPU.
 
 ## What it does
 
@@ -35,13 +37,13 @@ Saying "TCGA" keeps results to TCGA projects and studies. These downloads are sa
 
 ### GeoMx DSP and accession lookup
 
-GeoMx measures regions (ROIs/AOIs), not single cells, so GeoMx reports count **AOIs** and the viewer draws regions at their ROI coordinates when the annotation sheet has them. Raw DCC files need the matching **PKC** probe file to name genes (multi-probe targets are combined by geometric mean, as GeomxTools does). GEO deposits often leave the PKC out; then counts are reported per probe with a warning. Download the PKC once from Bruker and put it in the dataset folder or in `~/.spatial-data-agent/pkc` (or `SDA_PKC_DIR`), and it is used automatically from then on. GeoMx searches also link to Bruker's Spatial Organ Atlas.
+GeoMx measures regions (ROIs/AOIs), not single cells, so GeoMx reports count **AOIs** and the viewer draws regions at their ROI coordinates when the annotation sheet has them. Raw DCC files need the matching **PKC** probe file to name genes (multi-probe targets are combined by geometric mean, as GeomxTools does). GEO deposits often leave the PKC out; then counts are reported per probe with a warning. Download the PKC once from Bruker and put it in the dataset folder or in `~/.omicscout/pkc` (or `OMICSCOUT_PKC_DIR`), and it is used automatically from then on. GeoMx searches also link to Bruker's Spatial Organ Atlas.
 
 Type or paste accessions or links (`GSE295927`, a GEO page URL, `E-MTAB-…`, a Zenodo record link) instead of a description to fetch exactly those records.
 
 ### 10x Genomics datasets
 
-Xenium, Visium, Visium HD and Chromium (single-cell) example datasets from 10x Genomics are searched with their curated platform, tissue, species, disease and preservation details, and downloaded directly. Xenium output bundles can be many GB, so check the size first and consider `--exclude "*xe_outs.zip" "*.ome.tif"` (the `xe_outs` file is a smaller Xenium Explorer copy of the same run). This uses the search the 10x website itself uses, which is not a documented public API. **10x may refuse automated requests** (in testing on Windows it answered "429 Too Many Requests" to the tool while the same search worked in a browser). The agent respects that and does not disguise itself as a browser: it shows a link to the same search on the 10x website instead, and you can check files you download there with `sda inspect`. Check 10x's terms of use before redistributing their data.
+Xenium, Visium, Visium HD and Chromium (single-cell) example datasets from 10x Genomics are searched with their curated platform, tissue, species, disease and preservation details, and downloaded directly. Xenium output bundles can be many GB, so check the size first and consider `--exclude "*xe_outs.zip" "*.ome.tif"` (the `xe_outs` file is a smaller Xenium Explorer copy of the same run). This uses the search the 10x website itself uses, which is not a documented public API. **10x may refuse automated requests** (in testing on Windows it answered "429 Too Many Requests" to the tool while the same search worked in a browser). The agent respects that and does not disguise itself as a browser: it shows a link to the same search on the 10x website instead, and you can check files you download there with `omicscout inspect`. Check 10x's terms of use before redistributing their data.
 
 ### Spatial Transcriptomics Data Atlas
 
@@ -68,22 +70,22 @@ A spatial request that also mentions scRNA-seq ("Xenium lung with a matched scRN
 ### Research papers
 
 ```bash
-sda papers "cell type annotation spatial transcriptomics" --sort cited
-sda papers "Xenium lung cancer" --oa-only --download --bib references.bib
-sda papers "data hiding by Shongwe" --sort recent  # author filter (or --author Shongwe)
-sda papers 10.1109/xxxx                           # look up one paper by DOI or PMID
-sda paper 10.1038/s41467-024-xxxx --datasets      # data a paper deposited or used
-sda links GEO:GSE250346                           # papers that describe or cite a dataset
+omicscout papers "cell type annotation spatial transcriptomics" --sort cited
+omicscout papers "Xenium lung cancer" --oa-only --download --bib references.bib
+omicscout papers "data hiding by Shongwe" --sort recent  # author filter (or --author Shongwe)
+omicscout papers 10.1109/xxxx                           # look up one paper by DOI or PMID
+omicscout paper 10.1038/s41467-024-xxxx --datasets      # data a paper deposited or used
+omicscout links GEO:GSE250346                           # papers that describe or cite a dataset
 ```
 
 - Searches **Europe PMC** (PubMed plus open-access full text), **OpenAlex** and **Crossref** together, merging duplicates by DOI and PMID. Sort by relevance, citations or year. Crossref lists a paper as soon as its DOI is registered and covers engineering and computer-science venues (IEEE, ACM, Springer, Elsevier) that Europe PMC lacks.
 - **Author search:** end the request with "by Surname" or use `--author` (the Author box in the browser). Plain topic search does not match author names in OpenAlex, so use the author filter to find a specific person's papers.
-- `--download` saves **only legal open-access PDFs** (from PubMed Central/Europe PMC, publisher open-access copies, and Unpaywall when `SDA_EMAIL` is set). Each file is checked to be a real PDF, not a login page. Paywalled papers are listed with a link to open through your library.
+- `--download` saves **only legal open-access PDFs** (from PubMed Central/Europe PMC, publisher open-access copies, and Unpaywall when `OMICSCOUT_EMAIL` is set). Each file is checked to be a real PDF, not a login page. Paywalled papers are listed with a link to open through your library.
 - Exports BibTeX (`--bib`) and RIS (`--ris`) for Zotero, EndNote or Mendeley.
-- **Paper to data:** finds GEO, ArrayExpress, SRA, Zenodo, Figshare, Dryad and CELLxGENE accessions in the abstract and, for open-access papers, in the full text (Europe PMC's text mining). GEO and Zenodo datasets it finds go straight into your catalog, ready for `sda download`.
+- **Paper to data:** finds GEO, ArrayExpress, SRA, Zenodo, Figshare, Dryad and CELLxGENE accessions in the abstract and, for open-access papers, in the full text (Europe PMC's text mining). GEO and Zenodo datasets it finds go straight into your catalog, ready for `omicscout download`.
 - **Data to paper:** for a dataset, it looks up the publication the repository links to, plus papers that mention the accession.
 
-The browser interface has a **Papers** tab with the same features, and every dataset page has a **Find papers about this dataset** button. PDFs go to `~/.spatial-data-agent/papers` (or `SDA_PAPERS_DIR`).
+The browser interface has a **Papers** tab with the same features, and every dataset page has a **Find papers about this dataset** button. PDFs go to `~/.omicscout/papers` (or `OMICSCOUT_PAPERS_DIR`).
 
 ### Every fact carries its evidence
 
@@ -100,7 +102,7 @@ Metadata never gets downgraded: once a gene count is verified from the files, la
 Python 3.9 or newer.
 
 ```bash
-pip install "spatial-data-agent[standard] @ git+<repository URL>"   # or, from this folder:
+pip install "omicscout[standard] @ git+<repository URL>"   # or, from this folder:
 pip install -e ".[standard]"
 ```
 
@@ -118,7 +120,7 @@ pip install -e ".[standard]"
 ### Browser
 
 ```bash
-sda serve            # opens http://127.0.0.1:8765
+omicscout serve            # opens http://127.0.0.1:8765
 ```
 
 Type a request, pick repositories, click a result to see its files and the reasons for its rank, check the size, then click **Download & analyze**. The **Inspect a local folder** tab works on any data you already have, such as files downloaded from a vendor portal.
@@ -126,19 +128,19 @@ Type a request, pick repositories, click a result to see its files and the reaso
 ### Command line
 
 ```bash
-sda search "MERSCOPE mouse brain"                       # find
-sda search "CosMx ovarian cancer" --sources geo,zenodo  # pick repositories
-sda search "Xenium" --json > results.json               # machine-readable
-sda search "annotated breast cancer Xenium" --report results.md
+omicscout search "MERSCOPE mouse brain"                       # find
+omicscout search "CosMx ovarian cancer" --sources geo,zenodo  # pick repositories
+omicscout search "Xenium" --json > results.json               # machine-readable
+omicscout search "annotated breast cancer Xenium" --report results.md
 
-sda show GEO:GSE250346                                  # details + file list
-sda download GEO:GSE250346 --exclude "*transcripts*" "*.tif" --max-gb 20 --analyze
-sda inspect E:/data/my_xenium_run --convert --figures --cluster
-sda run "human lung cancer Xenium with at least 1000 genes"   # search, pick, download, analyze
-sda catalog                                             # what you've collected
+omicscout show GEO:GSE250346                                  # details + file list
+omicscout download GEO:GSE250346 --exclude "*transcripts*" "*.tif" --max-gb 20 --analyze
+omicscout inspect E:/data/my_xenium_run --convert --figures --cluster
+omicscout run "human lung cancer Xenium with at least 1000 genes"   # search, pick, download, analyze
+omicscout catalog                                             # what you've collected
 ```
 
-Downloads go to `~/.spatial-data-agent/data` by default. Change it with `--dest`, or move everything with `--home` / the `SDA_HOME` environment variable (for example `SDA_HOME=E:\SpatialData`).
+Downloads go to `~/.omicscout/data` by default. Change it with `--dest`, or move everything with `--home` / the `OMICSCOUT_HOME` environment variable (for example `OMICSCOUT_HOME=E:\SpatialData`).
 
 ### Optional: LLM help with requests
 
@@ -147,15 +149,15 @@ The rule-based parser handles most requests. To let a language model interpret f
 ```bash
 ANTHROPIC_API_KEY=...                         # Anthropic API
 OPENAI_API_KEY=...                            # OpenAI or any compatible API
-SDA_LLM_BASE_URL=http://localhost:11434/v1    # free local model through Ollama
-SDA_LLM_MODEL=...                             # optional model name
+OMICSCOUT_LLM_BASE_URL=http://localhost:11434/v1    # free local model through Ollama
+OMICSCOUT_LLM_MODEL=...                             # optional model name
 ```
 
 The model only interprets the request. Its answer is checked against the controlled vocabularies, and searching, downloading and analysis stay deterministic, so results are reproducible. Add `--no-llm` to switch it off.
 
 ### Being polite to NCBI
 
-Set `SDA_EMAIL=you@university.edu` (NCBI and OpenAlex ask for a contact address, and Unpaywall requires one for PDF lookups) and optionally `NCBI_API_KEY` for higher rate limits. The agent already throttles requests to NCBI's limits.
+Set `OMICSCOUT_EMAIL=you@university.edu` (NCBI and OpenAlex ask for a contact address, and Unpaywall requires one for PDF lookups) and optionally `NCBI_API_KEY` for higher rate limits. The agent already throttles requests to NCBI's limits.
 
 ## Supported file layouts
 

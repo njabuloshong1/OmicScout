@@ -6,8 +6,8 @@ import pytest
 import scipy.sparse as sp
 
 import synth
-from spatial_data_agent.viewer import SampleView, ViewCache
-from spatial_data_agent import inspector
+from omicscout.viewer import SampleView, ViewCache
+from omicscout import inspector
 
 
 def view(folder, **kw):

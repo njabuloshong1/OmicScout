@@ -5,10 +5,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from spatial_data_agent import http, papers as P
-from spatial_data_agent.catalog import Catalog
-from spatial_data_agent.cli import main
-from spatial_data_agent.models import Dataset
+from omicscout import http, papers as P
+from omicscout.catalog import Catalog
+from omicscout.cli import main
+from omicscout.models import Dataset
 
 EPMC = {"resultList": {"result": [
     {"id": "38000001", "source": "MED", "pmid": "38000001", "pmcid": "PMC1111111", "doi": "10.1038/S41467-024-0001",

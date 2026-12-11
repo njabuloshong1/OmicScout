@@ -10,7 +10,7 @@ Supported layouts (plain or gzipped, with or without GEO-style sample prefixes):
 * 10x MTX     matrix.mtx + features.tsv / genes.tsv + barcodes.tsv
 
 Everything measured here is labeled ``verified``. Needs the ``analysis`` extra:
-``pip install "spatial-data-agent[analysis]"``.
+``pip install "omicscout[analysis]"``.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def _need(module: str):
         return __import__(module)
     except ImportError as exc:
         raise ImportError(
-            f"'{module}' is needed to inspect files. Install with: pip install \"spatial-data-agent[analysis]\""
+            f"'{module}' is needed to inspect files. Install with: pip install \"omicscout[analysis]\""
         ) from exc
 
 

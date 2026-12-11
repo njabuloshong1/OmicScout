@@ -1,6 +1,7 @@
 """NCBI Gene Expression Omnibus (GEO) via the E-utilities API."""
 from __future__ import annotations
 
+from ..config import env
 import os
 import re
 from typing import List, Optional
@@ -46,8 +47,8 @@ def build_term(q: Query) -> str:
 
 def _common_params() -> dict:
     return {
-        "tool": "spatial-data-agent",
-        "email": os.environ.get("SDA_EMAIL") or os.environ.get("NCBI_EMAIL"),
+        "tool": "omicscout",
+        "email": env("EMAIL") or os.environ.get("NCBI_EMAIL"),
         "api_key": os.environ.get("NCBI_API_KEY"),
     }
 

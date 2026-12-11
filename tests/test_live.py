@@ -1,8 +1,8 @@
 """Optional live checks against real repositories: pytest -m live"""
 import pytest
 
-from spatial_data_agent.query import parse_query
-from spatial_data_agent.sources import get_sources
+from omicscout.query import parse_query
+from omicscout.sources import get_sources
 
 pytestmark = pytest.mark.live
 
@@ -24,7 +24,7 @@ def test_cellxgene_live():
 
 @pytest.mark.parametrize("source", ["europepmc", "openalex", "crossref"])
 def test_papers_live(source):
-    from spatial_data_agent import papers
+    from omicscout import papers
     res = papers.search("Xenium cell type annotation", limit=5, sources=(source,))
     if any(code in str(res.errors) for code in ("(502)", "(503)", "(504)")):
         pytest.skip(f"{source} is temporarily unavailable: {res.errors}")
@@ -38,7 +38,7 @@ def test_st_atlas_live():
 
 
 def test_author_search_live():
-    from spatial_data_agent import papers
+    from omicscout import papers
     res = papers.search("", author="Shongwe", limit=10, sources=("openalex", "crossref"))
     assert res.papers, res.errors
 
@@ -54,8 +54,8 @@ def test_10x_live():
 
 
 def test_geo_accession_lookup_live(tmp_path):
-    from spatial_data_agent.agent import Agent
-    from spatial_data_agent.catalog import Catalog
+    from omicscout.agent import Agent
+    from omicscout.catalog import Catalog
     res = Agent(catalog=Catalog(tmp_path), use_llm=False).search("GSE240078")
     assert [d.accession for d in res.datasets] == ["GSE240078"], res.errors
     assert res.datasets[0].files

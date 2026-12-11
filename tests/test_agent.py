@@ -1,11 +1,11 @@
 """Ranking, inference, agent orchestration and catalog."""
-from spatial_data_agent.agent import Agent
-from spatial_data_agent.catalog import Catalog
-from spatial_data_agent.infer import apply_text_inference, infer_from_filenames, infer_gene_count
-from spatial_data_agent.models import INFERRED, REPORTED, VERIFIED, Dataset, RemoteFile
-from spatial_data_agent.query import parse_query
-from spatial_data_agent.rank import rank
-from spatial_data_agent.sources.base import Source
+from omicscout.agent import Agent
+from omicscout.catalog import Catalog
+from omicscout.infer import apply_text_inference, infer_from_filenames, infer_gene_count
+from omicscout.models import INFERRED, REPORTED, VERIFIED, Dataset, RemoteFile
+from omicscout.query import parse_query
+from omicscout.rank import rank
+from omicscout.sources.base import Source
 
 
 def ds(title, desc="", source="Zenodo", acc="1", files=None, **meta):
@@ -121,3 +121,14 @@ def test_weak_free_text_matches_hidden(tmp_path):
     kept = {d.accession for d in res.datasets}
     assert kept == {"3", "4", "GSE9"} and res.hidden == 2
     assert len(agent.search("human lung cancer Xenium", list_files=False, show_all=True).datasets) == 5
+
+
+def test_old_home_folder_is_moved(tmp_path, monkeypatch):
+    from omicscout import catalog
+    monkeypatch.delenv("OMICSCOUT_HOME", raising=False)
+    monkeypatch.delenv("SDA_HOME", raising=False)
+    monkeypatch.setattr(catalog.Path, "home", classmethod(lambda cls: tmp_path))
+    (tmp_path / ".spatial-data-agent" / "data").mkdir(parents=True)
+    (tmp_path / ".spatial-data-agent" / "catalog.db").write_text("x")
+    assert catalog.default_home() == tmp_path / ".omicscout"
+    assert (tmp_path / ".omicscout" / "catalog.db").exists() and not (tmp_path / ".spatial-data-agent").exists()

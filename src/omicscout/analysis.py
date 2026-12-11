@@ -19,7 +19,7 @@ def to_anndata(ld: Loaded, sample: Optional[Sample] = None):
         import anndata as ad
         import pandas as pd
     except ImportError as exc:
-        raise ImportError('Conversion needs anndata: pip install "spatial-data-agent[analysis]"') from exc
+        raise ImportError('Conversion needs anndata: pip install "omicscout[analysis]"') from exc
     obs = pd.DataFrame(index=pd.Index(ld.cells, name="cell_id").astype(str))
     if ld.obs is not None:
         meta = ld.obs.copy()
@@ -36,7 +36,7 @@ def to_anndata(ld: Loaded, sample: Optional[Sample] = None):
         xy.index = xy.index.astype(str)
         xy = xy[~xy.index.duplicated()].reindex(adata.obs_names)
         adata.obsm["spatial"] = xy[["x", "y"]].to_numpy(dtype="float64")
-    adata.uns["spatial_data_agent"] = {
+    adata.uns["omicscout"] = {
         "platform": sample.platform if sample else "unknown",
         "source_files": {k: str(v) for k, v in (sample.files.items() if sample else [])},
         "control_probes": list(ld.controls),
@@ -62,7 +62,7 @@ def qc_figures(sample: Sample, out_dir: Path, ld: Optional[Loaded] = None) -> Li
         import matplotlib.pyplot as plt
         import numpy as np
     except ImportError as exc:
-        raise ImportError('Figures need matplotlib: pip install "spatial-data-agent[standard]"') from exc
+        raise ImportError('Figures need matplotlib: pip install "omicscout[standard]"') from exc
     ld = ld or load(sample)
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = sample.prefix.strip("_-. ") or sample.folder.name
@@ -105,7 +105,7 @@ def cluster(adata, out_dir: Path, stem: str) -> Dict[str, object]:
     try:
         import scanpy as sc
     except ImportError as exc:
-        raise ImportError('Clustering needs scanpy: pip install "spatial-data-agent[plots]"') from exc
+        raise ImportError('Clustering needs scanpy: pip install "omicscout[plots]"') from exc
     ad = adata.copy()
     sc.pp.filter_cells(ad, min_counts=10)
     ad.layers["counts"] = ad.X.copy()

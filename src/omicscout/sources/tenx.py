@@ -7,7 +7,7 @@ Note: this uses the JSON search endpoint that the 10x website itself calls. It
 is not a documented public API. 10x may refuse automated requests to it (HTTP
 429/403); the agent respects that and does not pretend to be a browser. It then
 lists a link to the matching 10x search page instead, and files you download
-there by hand can be checked with ``sda inspect``. Check 10x's terms of use
+there by hand can be checked with ``omicscout inspect``. Check 10x's terms of use
 before redistributing data.
 """
 from __future__ import annotations
@@ -98,7 +98,7 @@ def portal_link(terms: List[str], reason: str) -> Dataset:
                  else "10x Genomics public datasets (open in your browser)",
                  url=url, download="manual",
                  description="10x Genomics did not allow an automated search just now. Open the link to browse "
-                             "and download; then run `sda inspect` (or Inspect a local folder) on the files.")
+                             "and download; then run `omicscout inspect` (or Inspect a local folder) on the files.")
     ds.files_listed = True
     ds.warnings.append(reason)
     return ds

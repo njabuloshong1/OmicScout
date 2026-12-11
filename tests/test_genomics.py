@@ -1,13 +1,13 @@
 """Cancer genomics mode: GDC and cBioPortal (recorded responses), DepMap link."""
 import json
 
-from spatial_data_agent import http
-from spatial_data_agent.query import parse_query
-from spatial_data_agent.sources import get_sources
-from spatial_data_agent.sources.cbioportal import CBioPortal
-from spatial_data_agent.sources.gdc import GDC
-from spatial_data_agent.sources.vendors import VendorPortals
-from spatial_data_agent.rank import rank
+from omicscout import http
+from omicscout.query import parse_query
+from omicscout.sources import get_sources
+from omicscout.sources.cbioportal import CBioPortal
+from omicscout.sources.gdc import GDC
+from omicscout.sources.vendors import VendorPortals
+from omicscout.rank import rank
 
 PROJECTS = {"data": {"hits": [
     {"project_id": "TCGA-LUAD", "name": "Lung Adenocarcinoma", "primary_site": ["Bronchus and lung"],

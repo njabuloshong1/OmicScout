@@ -1,5 +1,5 @@
 @echo off
-REM Spatial Data Agent - first run sets everything up, then opens the browser interface.
+REM OmicScout - first run sets everything up, then opens the browser interface.
 cd /d "%~dp0"
 where py >nul 2>nul && (set PY=py -3) || (set PY=python)
 if not exist ".venv\Scripts\python.exe" (
@@ -8,5 +8,5 @@ if not exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" -m pip install --upgrade pip
   ".venv\Scripts\python.exe" -m pip install -e ".[standard]" || (pause & exit /b 1)
 )
-".venv\Scripts\sda.exe" serve
+".venv\Scripts\omicscout.exe" serve
 pause

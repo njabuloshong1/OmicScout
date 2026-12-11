@@ -3,12 +3,12 @@ import numpy as np
 import pytest
 
 import synth
-from spatial_data_agent import inspector
-from spatial_data_agent.agent import Agent, find_accessions
-from spatial_data_agent.catalog import Catalog
-from spatial_data_agent.models import Dataset, RemoteFile
-from spatial_data_agent.viewer import SampleView
-from spatial_data_agent.workflow import analyze_folder
+from omicscout import inspector
+from omicscout.agent import Agent, find_accessions
+from omicscout.catalog import Catalog
+from omicscout.models import Dataset, RemoteFile
+from omicscout.viewer import SampleView
+from omicscout.workflow import analyze_folder
 
 
 def test_dcc_pkc_annotation(tmp_path):
@@ -32,7 +32,7 @@ def test_geometric_mean_for_multi_probe_target(tmp_path):
     ld = inspector.load(sample)
     j = ld.genes.index(genes[0])
     raw = {}
-    from spatial_data_agent.geomx import read_dcc
+    from omicscout.geomx import read_dcc
     aoi, counts, _ = read_dcc(sorted(sample.geomx["dcc"])[0])
     expect = np.exp(np.mean(np.log(np.maximum([counts["RTS0000000"], counts["RTS9000003"]], 1))))
     assert ld.cells[0] == aoi and abs(ld.X[0, j] - expect) < 1e-3
@@ -81,7 +81,7 @@ def test_accession_lookup(tmp_path, monkeypatch):
     assert find_accessions("GSE295927 and https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE265899") == \
         [("GEO", "GSE295927"), ("GEO", "GSE265899")]
     assert find_accessions("https://zenodo.org/records/13207308") == [("Zenodo", "13207308")]
-    from spatial_data_agent.sources import geo
+    from omicscout.sources import geo
     def fake_get(self, acc):
         return None if acc == "GSE1" else Dataset("GEO", acc, f"GeoMx study {acc}", "u")
     def fake_list(self, ds):

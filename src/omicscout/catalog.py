@@ -1,11 +1,12 @@
 """Local SQLite catalog: every dataset seen, downloaded and inspected.
 
 It lets the agent skip files already on disk and lets users browse what they
-have collected. Default location: ``~/.spatial-data-agent/catalog.db``
-(override with ``SDA_HOME`` or ``--home``).
+have collected. Default location: ``~/.omicscout/catalog.db``
+(override with ``OMICSCOUT_HOME`` or ``--home``).
 """
 from __future__ import annotations
 
+from .config import env
 import json
 import os
 import sqlite3
@@ -38,7 +39,17 @@ CREATE TABLE IF NOT EXISTS inspections (
 
 
 def default_home() -> Path:
-    return Path(os.environ.get("SDA_HOME") or Path.home() / ".spatial-data-agent")
+    configured = env("HOME")
+    if configured:
+        return Path(configured)
+    home = Path.home() / ".omicscout"
+    old = Path.home() / ".spatial-data-agent"  # the folder used before the rename
+    if not home.exists() and old.is_dir():
+        try:
+            old.rename(home)  # keep the existing catalog, downloads and papers
+        except OSError:
+            return old
+    return home
 
 
 def _now() -> str:
@@ -57,7 +68,7 @@ class Catalog:
 
     @property
     def data_dir(self) -> Path:
-        d = Path(os.environ.get("SDA_DATA_DIR") or self.home / "data")
+        d = Path(env("DATA_DIR") or self.home / "data")
         d.mkdir(parents=True, exist_ok=True)
         return d
 
@@ -165,7 +176,7 @@ class Catalog:
 
     @property
     def papers_dir(self) -> Path:
-        d = Path(os.environ.get("SDA_PAPERS_DIR") or self.home / "papers")
+        d = Path(env("PAPERS_DIR") or self.home / "papers")
         d.mkdir(parents=True, exist_ok=True)
         return d
 
