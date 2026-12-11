@@ -15,6 +15,22 @@ from .rank import rank
 from .sources import get_sources
 
 _GSE = re.compile(r"\bGSE\d{1,7}\b")
+ACCESSION_PATTERNS = [
+    ("GEO", re.compile(r"\b(GSE\d{1,7})\b", re.I)),
+    ("BioStudies", re.compile(r"\b(E-[A-Z]{4}-\d{1,7}|S-BSST\d+)\b")),
+    ("Zenodo", re.compile(r"(?:10\.5281/zenodo\.|zenodo\.org/records?/)(\d+)", re.I)),
+]
+
+
+def find_accessions(text: str):
+    """[(repository, accession)] named in a request, e.g. 'GSE295927' or a pasted GEO/Zenodo link."""
+    out = []
+    for repo, pat in ACCESSION_PATTERNS:
+        for m in pat.finditer(text):
+            acc = m.group(1).upper() if repo == "GEO" else m.group(1)
+            if (repo, acc) not in out:
+                out.append((repo, acc))
+    return out
 
 
 @dataclass
@@ -50,6 +66,13 @@ class Agent:
     def search(self, text: str, limit: int = 20, list_files: bool = True, top: int = 25,
                progress: Callable[[str], None] = lambda m: None, modality: Optional[str] = None,
                show_all: bool = False) -> SearchResult:
+        named = find_accessions(text)
+        leftover = text
+        for _, pat in ACCESSION_PATTERNS:
+            leftover = pat.sub(" ", leftover)
+        leftover = re.sub(r"https?://\S+|[\s,;|]+", " ", leftover).strip()
+        if named and len(leftover.split()) <= 2:
+            return self._lookup(named, text, progress)  # the request is just accessions or links
         q = self.parse(text, modality)
         result = SearchResult(query=q, datasets=[], searched=[s.name for s in self.sources])
         progress(f"Understood as: {q.describe()}")
@@ -124,9 +147,29 @@ class Agent:
             self.catalog.save(ds)
         return ds
 
+    def _lookup(self, named, text: str, progress) -> SearchResult:
+        q = parse_query(text)
+        q.keywords = []
+        result = SearchResult(query=q, datasets=[], searched=sorted({r for r, _ in named}))
+        progress("Looking up " + ", ".join(a for _, a in named))
+        for repo, acc in named:
+            ds = self.get_by_accession(repo, acc)
+            if ds is None:
+                result.errors[acc] = f"{repo} has no public record {acc}"
+                continue
+            self.list_files(ds)
+            infer_from_filenames(ds)
+            result.datasets.append(ds)
+        result.datasets = rank(result.datasets, q)
+        for ds in result.datasets:
+            ds.reasons.insert(0, "+ looked up by accession")
+            self.catalog.save(ds, query=text)
+        return result
+
     def get_by_accession(self, kind: str, accession: str) -> Optional[Dataset]:
-        """Fetch a dataset named in a paper (e.g. GEO GSE..., a Zenodo DOI) into the catalog."""
-        name = {"GEO": "geo", "Zenodo": "zenodo"}.get(kind)
+        """Fetch one record by accession (GEO GSE..., BioStudies E-MTAB-..., a Zenodo record)."""
+        name = {"GEO": "geo", "Zenodo": "zenodo", "BioStudies": "biostudies",
+                "ArrayExpress/BioStudies": "biostudies"}.get(kind)
         if not name:
             return None
         src = get_sources([name])[0]

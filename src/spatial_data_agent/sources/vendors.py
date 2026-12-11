@@ -18,6 +18,12 @@ from .base import Source
 
 PORTALS = [
     {
+        "platforms": {"GeoMx"},
+        "accession": "bruker-geomx-spatial-organ-atlas",
+        "title": "Bruker GeoMx Spatial Organ Atlas (human and mouse Whole Transcriptome Atlas data)",
+        "url": "https://brukerspatialbiology.com/products/geomx-digital-spatial-profiler/spatial-organ-atlas/",
+    },
+    {
         "platforms": {"MERSCOPE"},
         "accession": "vizgen-data-release",
         "title": "Vizgen Data Release Program (MERSCOPE / MERFISH)",

@@ -20,7 +20,7 @@ classifiers = [
 dependencies = []  # searching and downloading use only the standard library
 
 [project.optional-dependencies]
-analysis = ["numpy>=1.23", "pandas>=1.5", "scipy>=1.9", "h5py>=3.7", "pyarrow>=10", "anndata>=0.9"]
+analysis = ["numpy>=1.23", "pandas>=1.5", "scipy>=1.9", "h5py>=3.7", "pyarrow>=10", "anndata>=0.9", "openpyxl>=3"]
 standard = ["spatial-data-agent[analysis]", "matplotlib>=3.6"]
 plots = ["spatial-data-agent[standard]", "scanpy>=1.9", "igraph", "leidenalg"]
 all = ["spatial-data-agent[plots]"]

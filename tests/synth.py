@@ -139,3 +139,52 @@ def xenium_mtx(folder: Path, n_cells=80):
                   "y_centroid": RNG.uniform(0, 100, n_cells)}).to_parquet(folder / "cells.parquet")
     (folder / "experiment.xenium").write_text(json.dumps({"panel_organism": "Human", "num_cells": n_cells}))
     return folder
+
+
+def geomx(root: Path, n_aoi=12, with_pkc=True, coords=True, layout="geo"):
+    """GeoMx DSP output as deposited on GEO: RAW folder of DCC files, PKC + annotation beside it."""
+    raw = root / "GSE999_RAW" if layout == "geo" else root
+    raw.mkdir(parents=True, exist_ok=True)
+    genes = GENES[:20]
+    probes = {f"RTS{i:07d}": g for i, g in enumerate(genes)}
+    probes["RTS9000001"] = "NegProbe-WTX"
+    probes["RTS9000002"] = "NegProbe-WTX"
+    probes["RTS9000003"] = genes[0]  # second probe for GENE0 -> geometric mean
+    ids = [f"DSP-1001250007851-H-A{i:02d}" for i in range(1, n_aoi + 1)]
+    for k, aoi in enumerate(ids):
+        lines = ["<Header>", "FileVersion,0.02", "SoftwareVersion,\"2.0.0\"", "</Header>", "",
+                 "<Scan_Attributes>", f"ID,{aoi}", "Plate_ID,1001660018", "</Scan_Attributes>", "",
+                 "<NGS_Processing_Attributes>", f"Raw,{100000 + k}", f"Aligned,{90000 + k}", "</NGS_Processing_Attributes>", "",
+                 "<Code_Summary>"]
+        for rts in probes:
+            lines.append(f"{rts},{int(RNG.poisson(30))}")
+        lines.append("</Code_Summary>")
+        data = "\n".join(lines).encode()
+        with gzip.open(raw / f"GSM{7000000 + k}_{aoi}.dcc.gz", "wb") as fh:
+            fh.write(data)
+    if with_pkc:
+        targets = {}
+        for rts, g in probes.items():
+            targets.setdefault(g, []).append({"RTS_ID": rts})
+        pkc = {"Name": "Hs_R_NGS_WTA", "Version": "1.0", "Targets": [
+            {"DisplayName": g, "CodeClass": "Negative" if g.startswith("Neg") else "Endogenous", "Probes": p}
+            for g, p in targets.items()]}
+        (root / "Hs_R_NGS_WTA_v1.0.pkc").write_text(json.dumps(pkc))
+    ann = pd.DataFrame({"Sample_ID": ids, "SegmentLabel": ["PanCK" if k % 2 else "CD45" for k in range(n_aoi)],
+                        "ROILabel": [k // 2 + 1 for k in range(n_aoi)], "AOINucleiCount": RNG.integers(100, 900, n_aoi)})
+    if coords:
+        ann["ROICoordinateX"] = RNG.uniform(0, 30000, n_aoi)
+        ann["ROICoordinateY"] = RNG.uniform(0, 30000, n_aoi)
+    ann.to_excel(root / "GSE999_annotation.xlsx", index=False)
+    return root, ids, genes
+
+
+def geomx_matrix(root: Path, n_aoi=8):
+    root.mkdir(parents=True, exist_ok=True)
+    genes = [f"G{i}" for i in range(150)] + ["NegProbe-WTX"]
+    aois = [f"S1 | 00{k} | PanCK" for k in range(n_aoi)]
+    df = pd.DataFrame(RNG.poisson(20, (len(genes), n_aoi)), columns=aois)
+    df.insert(0, "TargetName", genes)
+    df.to_csv(root / "GSE888_TargetCountMatrix.txt", sep="\t", index=False)
+    pd.DataFrame({"SegmentDisplayName": aois, "segment": "PanCK"}).to_csv(root / "GSE888_SegmentProperties.txt", sep="\t", index=False)
+    return root

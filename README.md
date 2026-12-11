@@ -22,6 +22,12 @@ It works from the command line or in your browser (`sda serve`), runs on Windows
 7. **Shows the tissue.** The browser's **View tissue** tab draws cells at their measured positions, colored by total counts, any gene, the labels that came with the dataset (shown as the authors' labels, not ground truth) or k-means clusters (clearly marked as clusters, not cell types). Scroll to zoom, drag to pan, click legend entries to hide groups. Large datasets show a fixed random sample of 60,000 cells. Single-cell data without coordinates is drawn by expression similarity (PCA) and labeled as such.
 8. **Remembers.** A local catalog keeps everything you have searched, downloaded and inspected.
 
+### GeoMx DSP and accession lookup
+
+GeoMx measures regions (ROIs/AOIs), not single cells, so GeoMx reports count **AOIs** and the viewer draws regions at their ROI coordinates when the annotation sheet has them. Raw DCC files need the matching **PKC** probe file to name genes (multi-probe targets are combined by geometric mean, as GeomxTools does). GEO deposits often leave the PKC out; then counts are reported per probe with a warning. Download the PKC once from Bruker and put it in the dataset folder or in `~/.spatial-data-agent/pkc` (or `SDA_PKC_DIR`), and it is used automatically from then on. GeoMx searches also link to Bruker's Spatial Organ Atlas.
+
+Type or paste accessions or links (`GSE295927`, a GEO page URL, `E-MTAB-…`, a Zenodo record link) instead of a description to fetch exactly those records.
+
 ### 10x Genomics datasets
 
 Xenium, Visium, Visium HD and Chromium (single-cell) example datasets from 10x Genomics are searched with their curated platform, tissue, species, disease and preservation details, and downloaded directly. Xenium output bundles can be many GB, so check the size first and consider `--exclude "*xe_outs.zip" "*.ome.tif"` (the `xe_outs` file is a smaller Xenium Explorer copy of the same run). This uses the search the 10x website itself uses, which is not a documented public API. **10x may refuse automated requests** (in testing on Windows it answered "429 Too Many Requests" to the tool while the same search worked in a browser). The agent respects that and does not disguise itself as a browser: it shows a link to the same search on the 10x website instead, and you can check files you download there with `sda inspect`. Check 10x's terms of use before redistributing their data.
@@ -151,6 +157,7 @@ Set `SDA_EMAIL=you@university.edu` (NCBI and OpenAlex ask for a contact address,
 | CosMx | `*exprMat_file.csv`, `*metadata_file.csv` |
 | AnnData | `*.h5ad` (uses `layers["counts"]` or `raw` when present; gene symbols from `var["feature_name"]`) |
 | 10x Chromium | `filtered_feature_bc_matrix.h5` with no `spatial/` folder |
+| GeoMx DSP | `*.dcc` files (one per AOI) + `*.pkc` probe file, or a processed target count matrix (`*TargetCountMatrix*`, `*Q3*`, `*_raw_counts*`); an annotation/segment sheet (`.xlsx`/`.csv`) is joined for segment labels and ROI coordinates |
 | 10x MTX | `matrix.mtx`, `features.tsv`/`genes.tsv`, `barcodes.tsv` |
 
 Any of these may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be gzipped; gzip is detected from the file's contents, not its name. Annotation tables next to the data (`*cell_type*.csv`, `*annotation*.csv`) are picked up automatically.

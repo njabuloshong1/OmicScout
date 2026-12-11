@@ -47,6 +47,21 @@ class BioStudies(Source):
             out.append(ds)
         return out
 
+    def get(self, accession: str):
+        try:
+            study = http.get_json(f"{API}/studies/{accession}")
+        except http.HttpError:
+            return None
+        attrs = {}
+        for node in (study, study.get("section") or {}):
+            for a in node.get("attributes", []) or []:
+                if a.get("name") and a.get("value") and a["name"] not in attrs:
+                    attrs[a["name"]] = a["value"]
+        return Dataset(source=self.name, accession=accession, title=attrs.get("Title", accession),
+                       url=f"https://www.ebi.ac.uk/biostudies/studies/{accession}",
+                       description=strip_html(attrs.get("Description", ""))[:4000],
+                       published=attrs.get("ReleaseDate"))
+
     def list_files(self, ds: Dataset) -> None:
         ds.files_listed = True
         try:

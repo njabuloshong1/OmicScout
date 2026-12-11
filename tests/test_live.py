@@ -51,3 +51,11 @@ def test_10x_live():
         pytest.skip("10x Genomics refuses automated search from this network; the agent shows a link instead")
     src.list_files(hits[0])
     assert hits[0].files, hits[0].warnings
+
+
+def test_geo_accession_lookup_live(tmp_path):
+    from spatial_data_agent.agent import Agent
+    from spatial_data_agent.catalog import Catalog
+    res = Agent(catalog=Catalog(tmp_path), use_llm=False).search("GSE240078")
+    assert [d.accession for d in res.datasets] == ["GSE240078"], res.errors
+    assert res.datasets[0].files

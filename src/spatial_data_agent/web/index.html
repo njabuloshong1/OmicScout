@@ -153,7 +153,7 @@ const EXAMPLES = ["Xenium", "MERSCOPE", "CosMx ovarian cancer", "human lung canc
   "annotated breast cancer spatial datasets", "human lung scRNA-seq reference", "single-cell atlas of ovarian cancer", "Visium HD colorectal cancer"];
 const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["cellxgene","CELLxGENE"],["atlas","ST Atlas"],["10x","10x Genomics"],["vendor","Vendor portals"]];
 const FIELDS = [["modality","Data type"],["platform","Platform"],["platform_from_files","Platform (file names)"],["assay","Assay"],["species","Species"],["tissue","Tissue"],["disease","Condition"],
-  ["n_samples","Samples"],["n_cells","Cells"],["n_genes","Genes"],["annotations","Annotations"],["n_cell_types","Cell types"],["panel","Panel"],["resolution","Resolution"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
+  ["n_samples","Samples"],["n_cells","Cells"],["n_regions","GeoMx AOIs"],["n_genes","Genes"],["annotations","Annotations"],["n_cell_types","Cell types"],["panel","Panel"],["resolution","Resolution"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
 let current = null;
 
 EXAMPLES.forEach(e => { const b = document.createElement("button"); b.className = "chip"; b.textContent = e; b.onclick = () => { $("#q").value = e; search(); }; $("#examples").append(b); });
@@ -168,7 +168,7 @@ $("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") sea
 
 function val(v) { if (Array.isArray(v)) return v.slice(0,4).join(", ") + (v.length>4?"…":""); if (typeof v === "boolean") return v?"yes":"no"; if (typeof v === "number") return v.toLocaleString(); return v; }
 function tags(md) {
-  const SUFFIX = {n_cells: " cells", n_genes: " genes", n_samples: " sample(s)", n_cell_types: " cell types"};
+  const SUFFIX = {n_cells: " cells", n_genes: " genes", n_samples: " sample(s)", n_cell_types: " cell types", n_regions: " AOIs"};
   return FIELDS.filter(([k]) => md[k] && md[k].value !== false && !["platform_from_files","expression","spatial_coordinates","assay","panel","resolution"].includes(k))
     .map(([k,l]) => `<span class="tag ${md[k].status}" title="${md[k].status}: ${esc(md[k].note)}">${k==="annotations" ? "annotated" : esc(val(md[k].value)) + (SUFFIX[k]||"")}</span>`).join("");
 }
@@ -251,7 +251,7 @@ async function show(uid) {
 function renderInspection(r) {
   return (r.samples||[]).map((s, k) => `<h3>${esc(s.sample)} <span class="tag verified">verified</span>
     <button class="ghost viewb" data-path="${esc(r.path)}" data-i="${k}" style="margin-left:8px;font-size:13px">View tissue</button></h3>
-    <table><tr><th>Platform</th><td>${esc(s.platform)}</td></tr><tr><th>Cells</th><td>${s.n_cells.toLocaleString()}</td></tr>
+    <table><tr><th>Platform</th><td>${esc(s.platform)}</td></tr><tr><th>${s.unit === "AOIs" ? "AOIs (regions)" : "Cells"}</th><td>${s.n_cells.toLocaleString()}</td></tr>
     <tr><th>Genes</th><td>${s.n_genes.toLocaleString()} (+${s.n_control_probes} controls)</td></tr><tr><th>Expression</th><td>${esc(s.expression)}</td></tr>
     <tr><th>Median transcripts / cell</th><td>${s.median_counts_per_cell.toFixed(1)}</td></tr><tr><th>Median genes / cell</th><td>${s.median_genes_per_cell.toFixed(1)}</td></tr>
     <tr><th>Sparsity</th><td>${s.sparsity}</td></tr><tr><th>Coordinates</th><td>${s.spatial_coordinates?"yes":"no"}</td></tr>
@@ -402,7 +402,8 @@ async function drawColor() {
     V.data = await api(`/api/view/data?path=${encodeURIComponent(V.path)}&i=${V.i}&color=${encodeURIComponent(color)}`);
     V.hidden = new Set();
     const s = V.summary, d = V.data;
-    $("#vstatus").innerHTML = `<div class="understood"><b>${esc(s.label)}</b> · ${esc(s.platform)} · ${s.n_cells.toLocaleString()} cells` +
+    const unit = s.unit || "cells";
+    $("#vstatus").innerHTML = `<div class="understood"><b>${esc(s.label)}</b> · ${esc(s.platform)} · ${s.n_cells.toLocaleString()} ${unit}` +
       (d.n_shown < d.n_total ? ` (showing a random ${d.n_shown.toLocaleString()})` : "") + ` · ${s.n_genes.toLocaleString()} genes` +
       `<div class="meta">${esc(d.title)}. ${esc(d.note)}${d.detected != null ? ` Detected in ${d.detected.toLocaleString()} of ${d.n_shown.toLocaleString()} cells shown.` : ""}</div></div>`;
     $("#vcanvas").style.display = "block";
@@ -439,7 +440,7 @@ function render() {
   const cx = (W - (x1 - x0) * sc) / 2 + V.ox, cy = (H - (y1 - y0) * sc) / 2 + V.oy;
   const flip = d.space === "pca";  // tissue keeps image orientation (y down); PCA uses y up
   V.tf = {x0, y0, y1, sc, cx, cy, flip};
-  const r = Math.max(0.6, Math.min(4, Math.sqrt(W * H / n) * 0.35 * Math.sqrt(V.zoom)));
+  const r = Math.max(0.6, Math.min(n < 2000 ? 12 : 4, Math.sqrt(W * H / n) * 0.35 * Math.sqrt(V.zoom)));
   let order = [...Array(n).keys()], mx = 1;
   if (d.kind === "continuous") { mx = 0; for (const v of d.values) if (v > mx) mx = v; mx = mx || 1; order.sort((a, b) => d.values[a] - d.values[b]); }
   for (const k of order) {

@@ -107,6 +107,7 @@ class SampleView:
         import numpy as np
         top = np.argsort(np.asarray(self.X.sum(axis=0)).ravel())[::-1][:12]
         return {"label": s.label, "platform": s.platform, "n_cells": self.n_total, "n_shown": len(self.cells),
+                "unit": "AOIs" if s.platform == "GeoMx" else "cells",
                 "n_genes": len(self.genes), "has_coordinates": self.xy is not None,
                 "label_columns": list(self.labels), "top_genes": [self.genes[i] for i in top],
                 "genes": self.genes if len(self.genes) <= 20000 else self.genes[:20000]}

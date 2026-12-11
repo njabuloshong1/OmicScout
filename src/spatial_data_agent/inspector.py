@@ -65,9 +65,12 @@ class Sample:
     prefix: str
     files: Dict[str, Path] = field(default_factory=dict)
     extra_tables: List[Path] = field(default_factory=list)
+    geomx: Dict[str, List[Path]] = field(default_factory=dict)  # dcc / pkc / matrix / annotation file lists
 
     @property
     def platform(self) -> str:
+        if self.geomx.get("dcc") or self.geomx.get("matrix"):
+            return "GeoMx"
         f = self.files
         if "xenium_matrix" in f or "xenium_experiment" in f:
             return "Xenium"
@@ -100,6 +103,7 @@ def discover(root: Path) -> List[Sample]:
     paths = [root] if root.is_file() else [p for p in root.rglob("*") if p.is_file()]
     groups: Dict[Tuple[Path, str], Sample] = {}
     tables: List[Path] = []
+    geomx_files: Dict[str, List[Path]] = {}
     for p in paths:
         if p.name.endswith((".part", ".bad")) or "_sda_cache" in p.parts or "sda_report" in p.parts:
             continue  # partial downloads, caches and the agent's own converted copies
@@ -121,11 +125,32 @@ def discover(root: Path) -> List[Sample]:
                 sample.files.setdefault(role, p)
             matched = True
             break
+        if not matched:
+            from .geomx import classify
+            role = classify(p)
+            if role:
+                geomx_files.setdefault(role, []).append(p)
+                if role in ("dcc", "pkc"):
+                    continue
         if not matched and re.search(r"\.(csv|tsv|txt)(\.gz)?$", name) and ANNOTATION_COL.search(name):
             tables.append(p)
 
     # Positions and cell tables are often unprefixed while matrices are prefixed: attach by folder.
     samples = [s for s in groups.values() if s.platform != "unknown"]
+
+    # GeoMx: one sample for the whole folder (DCCs usually sit in an unpacked RAW folder, with the
+    # PKC, annotation sheet and processed matrices beside it). Generic-looking tables only count as
+    # GeoMx when DCC/PKC files are present or their names say GeoMx/DSP/AOI/ROI/WTA/Q3.
+    from .geomx import STRONG_NAME
+    evidence = bool(geomx_files.get("dcc") or geomx_files.get("pkc"))
+    gm = {k: [p for p in v if evidence or STRONG_NAME.search(p.name)] for k, v in geomx_files.items()}
+    if gm.get("dcc") or gm.get("matrix"):
+        base = root if root.is_dir() else root.parent
+        gs = Sample(folder=base, prefix="")
+        gs.geomx = {k: sorted(v) for k, v in gm.items() if v}
+        for k, v in gs.geomx.items():
+            gs.files[f"geomx_{k}"] = v[0]
+        samples.append(gs)
     leftovers = [s for s in groups.values() if s.platform == "unknown"]
     for lo in leftovers:
         # Same folder first; otherwise the closest sample folder above it (10x ships Visium
@@ -391,9 +416,18 @@ def read_h5ad(s: Sample) -> Loaded:
     return ld
 
 
-SPATIAL_LAYOUTS = {"Xenium", "Visium", "Visium HD", "MERSCOPE", "CosMx"}
+def read_geomx(s: Sample) -> Loaded:
+    _need("pandas")
+    from .geomx import assemble
+    X, genes, aois, controls, obs, coords, info = assemble(
+        s.geomx.get("dcc", []), s.geomx.get("pkc", []), s.geomx.get("matrix", []), s.geomx.get("annotation", []))
+    info["n_dcc_files"] = len(s.geomx.get("dcc", []))
+    return Loaded(X=X, genes=list(genes), cells=list(aois), controls=list(controls), coords=coords, obs=obs, info=info)
+
+
+SPATIAL_LAYOUTS = {"Xenium", "Visium", "Visium HD", "MERSCOPE", "CosMx", "GeoMx"}
 READERS = {"Xenium": read_xenium, "Visium": read_visium, "Visium HD": read_visium,
-           "10x Chromium": lambda s: read_10x_h5(s.files["tenx_h5"]),
+           "10x Chromium": lambda s: read_10x_h5(s.files["tenx_h5"]), "GeoMx": read_geomx,
            "MERSCOPE": read_merscope, "CosMx": read_cosmx, "AnnData": read_h5ad, "10x MTX": read_mtx}
 
 
@@ -479,8 +513,14 @@ def inspect_sample(s: Sample) -> Dict[str, Any]:
         matched = len(set(c.index.astype(str)) & set(ld.cells))
         if matched < 0.9 * len(ld.cells):
             report["warnings"].append(f"Only {matched:,} of {len(ld.cells):,} cells have coordinates.")
+    elif s.platform == "GeoMx":
+        report["warnings"].append("No ROI coordinates found (GeoMx stores them, if at all, in the annotation sheet).")
     elif s.platform in SPATIAL_LAYOUTS:
         report["warnings"].append("No spatial coordinates found next to the expression matrix.")
+    report["unit"] = "AOIs" if s.platform == "GeoMx" else "cells"
+    for key in ("warning", "annotation_warning"):
+        if ld.info.get(key):
+            report["warnings"].append(ld.info[key])
     report["modality"] = "spatial" if ld.coords is not None or s.platform in SPATIAL_LAYOUTS else "single-cell"
     report["annotations"] = _annotations(ld, s)
     report["platform_info"] = ld.info
@@ -490,7 +530,7 @@ def inspect_sample(s: Sample) -> Dict[str, Any]:
         report["tissue"] = ld.info["panel_tissue_type"]
     if report["n_cells"] == 0:
         report["warnings"].append("Matrix has no cells.")
-    if report["median_counts_per_cell"] < 10 and report["n_cells"]:
+    if report["median_counts_per_cell"] < 10 and report["n_cells"] and s.platform != "GeoMx":
         report["warnings"].append("Very low counts per cell; check the data or segmentation.")
     return report
 
@@ -539,7 +579,12 @@ def apply_to_dataset(ds: Dataset, report: Dict[str, Any]) -> None:
     if best:
         ds.set("n_cell_types", max(b["n_categories"] for b in best), VERIFIED, f"column '{best[0]['column']}'")
     ds.set("n_samples", len(samples), VERIFIED, note)
-    ds.set("n_cells", sum(s["n_cells"] for s in samples), VERIFIED, note)
+    cell_samples = [s for s in samples if s.get("unit", "cells") == "cells"]
+    if cell_samples:
+        ds.set("n_cells", sum(s["n_cells"] for s in cell_samples), VERIFIED, note)
+    region_samples = [s for s in samples if s.get("unit") == "AOIs"]
+    if region_samples:
+        ds.set("n_regions", sum(s["n_cells"] for s in region_samples), VERIFIED, note + " (GeoMx AOIs)")
     ds.set("n_genes", max(s["n_genes"] for s in samples), VERIFIED, note)
     ds.set("annotations", any(s["annotations"] for s in samples), VERIFIED, note)
     ds.set("spatial_coordinates", all(s["spatial_coordinates"] for s in samples), VERIFIED, note)

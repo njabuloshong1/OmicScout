@@ -107,6 +107,8 @@ def infer_from_filenames(ds: Dataset) -> None:
         hints.append("MERSCOPE")
     if "exprmat" in names or "cosmx" in names or "fov_positions" in names:
         hints.append("CosMx")
+    if ".dcc" in names or ".pkc" in names or "geomx" in names:
+        hints.append("GeoMx")
     if hints:
         ds.set("platform_from_files", hints, INFERRED, "from file names")
         title_platforms = vocab.find_platforms(ds.title or "")

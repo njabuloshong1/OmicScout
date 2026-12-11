@@ -24,7 +24,7 @@ def _fmt(v: Any) -> str:
 def metadata_table(ds: Dataset) -> List[str]:
     lines = ["| Field | Value | Evidence |", "|---|---|---|"]
     for key in ("modality", "platform", "platform_from_files", "assay", "species", "tissue", "disease", "n_samples",
-                "n_cells", "n_genes", "panel", "resolution", "annotations", "n_cell_types", "mean_genes_per_cell", "spatial_coordinates",
+                "n_cells", "n_regions", "n_genes", "panel", "resolution", "annotations", "n_cell_types", "mean_genes_per_cell", "spatial_coordinates",
                 "expression", "preservation", "scrna_reference", "experiment_type"):
         ev = ds.metadata.get(key)
         if ev:
@@ -76,7 +76,7 @@ def dataset_markdown(ds: Optional[Dataset], inspection: Dict[str, Any], figures:
         out += [f"## Sample: {s['sample']}", "",
                 "| Metric | Value |", "|---|---|",
                 f"| Platform | {s['platform']} |",
-                f"| Cells | {s['n_cells']:,} |",
+                f"| {s.get('unit', 'cells').capitalize()} | {s['n_cells']:,} |",
                 f"| Genes (excluding controls) | {s['n_genes']:,} |",
                 f"| Control probes | {s['n_control_probes']:,} |",
                 f"| Expression | {s['expression']} |",
