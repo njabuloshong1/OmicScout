@@ -166,10 +166,18 @@ async function search() {
   try {
     const d = await api(`/api/search?q=${encodeURIComponent(q)}&sources=${src}&llm=${$("#llm").checked?1:0}&mode=${$("#mode").value}`);
     const errs = Object.entries(d.errors).map(([k,v]) => `<div class="warn">${esc(k)} unavailable: ${esc(v)}</div>`).join("");
-    $("#status").innerHTML = `<div class="understood">Understood as: <b>${esc(d.understood_as)}</b> · ${d.datasets.length} candidates${errs}</div>
+    $("#status").innerHTML = `<div class="understood">Understood as: <b>${esc(d.understood_as)}</b> · ${d.datasets.filter(x => x.download !== "manual").length} candidates${errs}</div>
       <p class="legend">Solid green = verified from files · blue = repository metadata · dashed = guessed from text</p>`;
-    if (!d.datasets.length) { $("#results").innerHTML = `<div class="empty">No datasets found. Try fewer words.</div>`; return; }
-    $("#results").innerHTML = d.datasets.map((ds, i) => `
+    // Links to sites we can't search automatically (10x when it refuses, Vizgen, Bruker) go in a box on top.
+    const links = d.datasets.filter(x => x.download === "manual");
+    const items = d.datasets.filter(x => x.download !== "manual");
+    const linkBox = links.length ? `<div class="understood" style="border-color:var(--accent)"><b>Also check by hand:</b>` +
+      links.map(x => `<div style="margin-top:6px"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)} ↗</a>` +
+        (x.warnings[0] ? `<div class="meta">${esc(x.warnings[0])}</div>` : `<div class="meta">${esc(x.description.slice(0, 160))}</div>`) + `</div>`).join("") +
+      `<div class="meta" style="margin-top:6px">Download there, then use <b>Inspect a local folder</b> to check the files.</div></div>` : "";
+    $("#status").innerHTML += linkBox;
+    if (!items.length) { $("#results").innerHTML = `<div class="empty">No downloadable datasets found. Try fewer words.</div>`; return; }
+    $("#results").innerHTML = items.map((ds, i) => `
       <div class="card" data-uid="${esc(ds.uid)}">
         <span class="score">${ds.score.toFixed(1)}</span>
         <h3>${i+1}. ${esc(ds.title)}</h3>

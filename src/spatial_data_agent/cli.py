@@ -61,6 +61,15 @@ def print_results(result, show: int) -> None:
     if not result.datasets:
         print("\nNo datasets found. Try fewer words, or another platform name.")
         return
+    links = [d for d in result.datasets if d.download == "manual"]
+    items = [d for d in result.datasets if d.download != "manual"]
+    if links:
+        print("\nAlso check by hand (these sites can't be searched automatically):")
+        for d in links:
+            print(f"  - {d.title}\n    {d.url}")
+            if d.warnings:
+                print(f"    {d.warnings[0]}")
+    result = type(result)(query=result.query, datasets=items, errors=result.errors, searched=result.searched)
     print(f"\n{len(result.datasets)} candidates (✔ verified ● repository metadata ○ guessed from text)\n")
     for i, ds in enumerate(result.datasets[:show], 1):
         size = human_size(ds.total_size) if ds.files else ("manual download" if ds.download == "manual" else "files not listed")
@@ -172,13 +181,17 @@ def cmd_run(args) -> int:
     pick = args.pick
     if pick is None:
         try:
-            raw = input(f"\nWhich result should I download? [1-{len(result.datasets)}, Enter = 1, q = quit] ").strip()
+            raw = input(f"\nWhich result should I download? [1-{len([d for d in result.datasets if d.download != 'manual'])}, Enter = 1, q = quit] ").strip()
         except EOFError:
             raw = "q"
         if raw.lower() == "q":
             return 0
         pick = int(raw) if raw else 1
-    ds = result.datasets[pick - 1]
+    numbered = [d for d in result.datasets if d.download != "manual"]  # same numbering as printed
+    if not 1 <= pick <= len(numbered):
+        print(f"Pick a number between 1 and {len(numbered)}.")
+        return 1
+    ds = numbered[pick - 1]
     folder = fetch_dataset(ds, cat, root=args.dest, include=args.include, exclude=args.exclude, max_gb=args.max_gb,
                            yes=args.yes, confirm=_confirm, progress=_progress)
     if folder:
