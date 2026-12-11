@@ -539,7 +539,8 @@ def inspect_path(root: Path) -> Dict[str, Any]:
     samples = discover(Path(root))
     out: Dict[str, Any] = {"path": str(root), "samples": [], "errors": []}
     if not samples:
-        out["errors"].append("No recognizable spatial transcriptomics files found (see README for supported layouts).")
+        out["errors"].append("No files this tool can check here yet. It checks spatial, single-cell and GeoMx data; "
+                             "cancer genomics downloads (GDC, cBioPortal) are saved but not checked.")
     for s in samples:
         try:
             out["samples"].append(inspect_sample(s))

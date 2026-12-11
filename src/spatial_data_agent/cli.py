@@ -36,7 +36,8 @@ def _confirm(_: str) -> bool:
 def _meta_line(ds) -> str:
     bits = []
     for key, label in (("platform", ""), ("species", ""), ("tissue", ""), ("disease", ""),
-                       ("n_cells", "cells"), ("n_genes", "genes"), ("n_cell_types", "cell types"),
+                       ("n_cells", "cells"), ("n_cases", "patients"), ("n_genes", "genes"), ("n_cell_types", "cell types"),
+                       ("data_types", ""),
                        ("annotations", "annotated")):
         ev = ds.metadata.get(key)
         if not ev:
@@ -338,10 +339,10 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--limit", type=int, default=20, help="records per repository (default 20)")
         sp.add_argument("--show", type=int, default=15, help="results to print (default 15)")
         sp.add_argument("--sources", type=lambda s: s.split(","),
-                        help="comma list: geo,zenodo,figshare,biostudies,dryad,cellxgene,atlas,10x,vendor")
+                        help="comma list: geo,zenodo,figshare,biostudies,dryad,cellxgene,atlas,10x,gdc,cbioportal,vendor")
         sp.add_argument("--no-llm", action="store_true", help="never call an LLM, even if an API key is set")
         sp.add_argument("--all", action="store_true", help="also show weak matches that are hidden by default")
-        sp.add_argument("--mode", choices=["spatial", "single-cell"],
+        sp.add_argument("--mode", choices=["spatial", "single-cell", "cancer-genomics"],
                         help="force the data type (default: read from the request)")
 
     def add_dl_opts(sp):

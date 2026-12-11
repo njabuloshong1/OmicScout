@@ -59,3 +59,13 @@ def test_geo_accession_lookup_live(tmp_path):
     res = Agent(catalog=Catalog(tmp_path), use_llm=False).search("GSE240078")
     assert [d.accession for d in res.datasets] == ["GSE240078"], res.errors
     assert res.datasets[0].files
+
+
+@pytest.mark.parametrize("name", ["gdc", "cbioportal"])
+def test_cancer_genomics_live(name):
+    [src] = get_sources([name])
+    hits = src.search(parse_query("TCGA lung adenocarcinoma mutations"), limit=3)
+    assert hits
+    if name == "gdc":
+        src.list_files(hits[0])
+        assert hits[0].files

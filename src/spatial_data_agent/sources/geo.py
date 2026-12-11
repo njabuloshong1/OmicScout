@@ -20,6 +20,11 @@ def build_term(q: Query) -> str:
     if q.platforms:
         terms = [t for p in q.platforms for t in PLATFORM_SEARCH_TERMS.get(p, [p])]
         parts.append("(" + " OR ".join(f'"{t}"' for t in dict.fromkeys(terms)) + ")")
+    elif q.modality == "cancer-genomics":
+        terms = {"expression": '"RNA-seq" OR "expression profiling"', "mutation": '"whole exome" OR mutation',
+                 "copy_number": '"copy number"', "methylation": "methylation", "clinical": "", "cell_line": '"cell line"'}
+        ors = " OR ".join(t for t in (terms[d] for d in q.data_types) if t)
+        parts.append(f"({ors})" if ors else '("RNA-seq")')
     elif q.modality == "single-cell":
         parts.append('("single cell" OR "single-cell" OR scRNA-seq OR snRNA-seq OR "single nucleus")')
     else:

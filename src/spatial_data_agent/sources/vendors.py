@@ -43,6 +43,14 @@ class VendorPortals(Source):
 
     def search(self, query: Query, limit: int = 20) -> List[Dataset]:
         out = []
+        if query.modality == "cancer-genomics" and "cell_line" in query.data_types:
+            ds = Dataset(source=self.name, accession="depmap-portal",
+                         title="DepMap data portal (CCLE cancer cell lines: expression, mutations, dependencies)",
+                         url="https://depmap.org/portal/data_page/", download="manual",
+                         description="DepMap asks every visitor to pass a browser check, so it is not searched "
+                                     "automatically. Download releases there; CCLE studies are also on cBioPortal.")
+            ds.files_listed = True
+            out.append(ds)
         for portal in PORTALS:
             if not set(query.platforms) & portal["platforms"]:
                 continue

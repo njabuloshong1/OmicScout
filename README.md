@@ -1,6 +1,6 @@
 # Spatial Data Agent
 
-Describe the spatial transcriptomics data, single-cell reference or research papers you need in plain language. The agent searches public repositories, ranks what it finds, downloads what you choose and reports what is actually inside the files.
+Describe the spatial transcriptomics data, single-cell reference, cancer genomics data or research papers you need in plain language. The agent searches public repositories, ranks what it finds, downloads what you choose and reports what is actually inside the files.
 
 ```
 sda search "human lung cancer Xenium datasets with at least 1,000 genes"
@@ -21,6 +21,17 @@ It works from the command line or in your browser (`sda serve`), runs on Windows
 6. **Prepares the data for analysis.** It writes `.h5ad` files (counts in `X`, coordinates in `obsm["spatial"]`, metadata and annotations in `obs`) ready for Scanpy, Squidpy or annotation tools, plus QC figures, an optional Leiden/UMAP clustering, and a Markdown + JSON report.
 7. **Shows the tissue.** The browser's **View tissue** tab draws cells at their measured positions, colored by total counts, any gene, the labels that came with the dataset (shown as the authors' labels, not ground truth) or k-means clusters (clearly marked as clusters, not cell types). Scroll to zoom, drag to pan, click legend entries to hide groups. Large datasets show a fixed random sample of 60,000 cells. Single-cell data without coordinates is drawn by expression similarity (PCA) and labeled as such.
 8. **Remembers.** A local catalog keeps everything you have searched, downloaded and inspected.
+
+### Cancer genomics (bulk RNA, DNA, clinical, cell lines)
+
+Ask for things like "TCGA lung adenocarcinoma mutations and survival", "breast cancer bulk RNA-seq" or "cancer cell line expression" (or pick **Cancer genomics** in the Data type menu, `--mode cancer-genomics`). The agent then searches:
+
+- **NCI Genomic Data Commons (GDC)**: TCGA, CPTAC, TARGET and other NCI programs. Each result is one project and one data type (gene expression as STAR counts, somatic mutations as MAF, gene-level copy number, clinical supplements, methylation) with its open-access files, sizes and checksums, ready to download. Controlled-access data (raw reads, germline variants) needs dbGaP approval and is out of scope.
+- **cBioPortal**: hundreds of curated public studies (TCGA PanCancer Atlas, MSK, CPTAC, published cohorts, CCLE cell lines). Each study lists its data types (mutations, copy number, expression, methylation, clinical) and downloads as one complete DataHub archive.
+- **GEO** (bulk expression and sequencing series) and the general repositories.
+- **DepMap** (cell lines) is shown as a link: it asks every visitor to pass a browser check, so it is not searched automatically.
+
+Saying "TCGA" keeps results to TCGA projects and studies. These downloads are saved and cataloged but not yet checked file by file.
 
 ### GeoMx DSP and accession lookup
 

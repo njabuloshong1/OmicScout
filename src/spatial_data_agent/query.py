@@ -40,7 +40,8 @@ class Query:
     require_annotations: bool = False
     require_reference: bool = False
     preservation: Optional[str] = None
-    modality: str = "spatial"  # "spatial" or "single-cell"
+    modality: str = "spatial"  # "spatial", "single-cell" or "cancer-genomics"
+    data_types: List[str] = field(default_factory=list)  # cancer-genomics: expression, mutation, ...
     keywords: List[str] = field(default_factory=list)  # words not covered above
     parsed_by: str = "rules"
 
@@ -58,11 +59,15 @@ class Query:
         if include_species and self.species:
             parts.append(COMMON_SPECIES.get(self.species, self.species))
         if not self.platforms:
-            parts.append("single-cell RNA-seq" if self.modality == "single-cell" else "spatial transcriptomics")
+            parts.append({"single-cell": "single-cell RNA-seq", "cancer-genomics": "cancer genomics"}.get(
+                self.modality, "spatial transcriptomics"))
         return " ".join(dict.fromkeys(parts))
 
     def describe(self) -> str:
-        bits = ["single-cell reference data" if self.modality == "single-cell" else "spatial data"]
+        bits = [{"single-cell": "single-cell reference data", "cancer-genomics": "cancer genomics data"}.get(
+            self.modality, "spatial data")]
+        if self.data_types:
+            bits.append("data: " + ", ".join(d.replace("_", " ") for d in self.data_types))
         if self.platforms:
             bits.append("platform: " + " or ".join(self.platforms))
         if self.species:
@@ -130,12 +135,19 @@ def parse_query(text: str, modality: Optional[str] = None) -> Query:
     # Spatial wins whenever a spatial platform or the word "spatial" appears; then a mention of
     # scRNA-seq means "with a matching reference". Otherwise single-cell words switch modes.
     found = vocab.modalities(low)
-    if modality in ("spatial", "single-cell"):
+    if modality in ("spatial", "single-cell", "cancer-genomics"):
         q.modality = modality
     elif "spatial" in found or not found:
         q.modality = "spatial"
-    else:
+    elif "single-cell" in found:
         q.modality = "single-cell"
+    else:
+        q.modality = "cancer-genomics"
+    if q.modality == "cancer-genomics":
+        q.require_reference = False
+        q.data_types = [k for k, ps in vocab.GENOMICS_DATA_TYPES.items() if any(vocab.has_phrase(low, p) for p in ps)]
+        if not q.data_types or q.data_types == ["cell_line"]:
+            q.data_types += ["expression", "mutation", "copy_number", "clinical"]
     if q.modality == "single-cell":
         q.require_reference = False
         if re.search(r"\breferences?\b", low):
@@ -147,10 +159,12 @@ def parse_query(text: str, modality: Optional[str] = None) -> Query:
         for phrases in table.values():
             for p in phrases:
                 covered.update(p.split())
-    for p in vocab.ANNOTATION_PHRASES + vocab.REFERENCE_PHRASES + vocab.SINGLE_CELL_PHRASES + vocab.SPATIAL_PHRASES:
+    for p in (vocab.ANNOTATION_PHRASES + vocab.REFERENCE_PHRASES + vocab.SINGLE_CELL_PHRASES + vocab.SPATIAL_PHRASES
+              + vocab.GENOMICS_PHRASES):
         covered.update(re.split(r"[\s-]+", p))
         covered.add(p)
-    covered.update({"reference", "references", "atlas", "rna-seq", "rna", "seq", "sc", "sn"})
+    covered.update({"reference", "references", "atlas", "rna-seq", "rna", "seq", "sc", "sn", "data", "databases",
+                    "database", "copy", "number", "profiling"})
     tokens = re.findall(r"[A-Za-z][A-Za-z0-9\-\+]*", text)
     for tok in tokens:
         t = tok.lower()

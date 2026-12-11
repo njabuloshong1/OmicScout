@@ -82,7 +82,7 @@
     <div class="search">
       <input id="q" placeholder="e.g. human lung cancer Xenium with at least 1,000 genes, or human lung scRNA-seq reference" autofocus>
       <select id="mode" title="Data type" style="padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit">
-        <option value="">Auto</option><option value="spatial">Spatial</option><option value="single-cell">Single-cell reference</option>
+        <option value="">Auto</option><option value="spatial">Spatial</option><option value="single-cell">Single-cell reference</option><option value="cancer-genomics">Cancer genomics (bulk RNA, DNA, clinical)</option>
       </select>
       <button class="primary" id="go">Search</button>
     </div>
@@ -150,10 +150,10 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const size = n => { if (n == null) return "unknown size"; const u=["B","KB","MB","GB","TB"]; let i=0; while (n>=1024 && i<4) { n/=1024; i++; } return (i? n.toFixed(1): n) + " " + u[i]; };
 const EXAMPLES = ["Xenium", "MERSCOPE", "CosMx ovarian cancer", "human lung cancer Xenium with at least 1000 genes",
-  "annotated breast cancer spatial datasets", "human lung scRNA-seq reference", "single-cell atlas of ovarian cancer", "Visium HD colorectal cancer"];
-const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["cellxgene","CELLxGENE"],["atlas","ST Atlas"],["10x","10x Genomics"],["vendor","Vendor portals"]];
+  "annotated breast cancer spatial datasets", "human lung scRNA-seq reference", "TCGA lung adenocarcinoma mutations and survival", "single-cell atlas of ovarian cancer", "Visium HD colorectal cancer"];
+const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["cellxgene","CELLxGENE"],["atlas","ST Atlas"],["10x","10x Genomics"],["gdc","GDC (TCGA)"],["cbioportal","cBioPortal"],["vendor","Vendor portals"]];
 const FIELDS = [["modality","Data type"],["platform","Platform"],["platform_from_files","Platform (file names)"],["assay","Assay"],["species","Species"],["tissue","Tissue"],["disease","Condition"],
-  ["n_samples","Samples"],["n_cells","Cells"],["n_regions","GeoMx AOIs"],["n_genes","Genes"],["annotations","Annotations"],["n_cell_types","Cell types"],["panel","Panel"],["resolution","Resolution"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
+  ["data_types","Data"],["n_cases","Patients"],["n_files","Files"],["n_samples","Samples"],["n_cells","Cells"],["n_regions","GeoMx AOIs"],["n_genes","Genes"],["annotations","Annotations"],["n_cell_types","Cell types"],["panel","Panel"],["resolution","Resolution"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
 let current = null;
 
 EXAMPLES.forEach(e => { const b = document.createElement("button"); b.className = "chip"; b.textContent = e; b.onclick = () => { $("#q").value = e; search(); }; $("#examples").append(b); });
@@ -168,7 +168,8 @@ $("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") sea
 
 function val(v) { if (Array.isArray(v)) return v.slice(0,4).join(", ") + (v.length>4?"…":""); if (typeof v === "boolean") return v?"yes":"no"; if (typeof v === "number") return v.toLocaleString(); return v; }
 function tags(md) {
-  const SUFFIX = {n_cells: " cells", n_genes: " genes", n_samples: " sample(s)", n_cell_types: " cell types", n_regions: " AOIs"};
+  const SUFFIX = {n_cells: " cells", n_genes: " genes", n_samples: " sample(s)", n_cell_types: " cell types", n_regions: " AOIs",
+                  n_cases: " patients", n_files: " files"};
   return FIELDS.filter(([k]) => md[k] && md[k].value !== false && !["platform_from_files","expression","spatial_coordinates","assay","panel","resolution"].includes(k))
     .map(([k,l]) => `<span class="tag ${md[k].status}" title="${md[k].status}: ${esc(md[k].note)}">${k==="annotations" ? "annotated" : esc(val(md[k].value)) + (SUFFIX[k]||"")}</span>`).join("");
 }

@@ -23,7 +23,7 @@ def _fmt(v: Any) -> str:
 
 def metadata_table(ds: Dataset) -> List[str]:
     lines = ["| Field | Value | Evidence |", "|---|---|---|"]
-    for key in ("modality", "platform", "platform_from_files", "assay", "species", "tissue", "disease", "n_samples",
+    for key in ("modality", "data_types", "n_cases", "n_files", "platform", "platform_from_files", "assay", "species", "tissue", "disease", "n_samples",
                 "n_cells", "n_regions", "n_genes", "panel", "resolution", "annotations", "n_cell_types", "mean_genes_per_cell", "spatial_coordinates",
                 "expression", "preservation", "scrna_reference", "experiment_type"):
         ev = ds.metadata.get(key)

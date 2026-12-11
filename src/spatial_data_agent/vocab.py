@@ -42,6 +42,21 @@ SINGLE_CELL_PHRASES = [
 ]
 SPATIAL_PHRASES = ["spatial", "spatially", "in situ", "spatial transcriptomics", "spatially resolved"]
 
+# Bulk tumor genomics (TCGA-style data): expression, mutations, copy number, clinical, cell lines.
+GENOMICS_DATA_TYPES: Dict[str, List[str]] = {
+    "expression": ["bulk rna-seq", "bulk rnaseq", "rna-seq", "rnaseq", "gene expression", "expression", "transcriptome",
+                   "expression profiling", "mrna"],
+    "mutation": ["mutation", "mutations", "somatic", "maf", "snv", "snvs", "variants", "whole exome", "wes",
+                 "whole genome", "wgs", "dna sequencing"],
+    "copy_number": ["copy number", "copy-number", "cnv", "cnvs", "cna", "cnas", "gistic"],
+    "clinical": ["clinical", "survival", "outcome", "prognosis", "treatment response"],
+    "methylation": ["methylation"],
+    "cell_line": ["cell line", "cell lines", "ccle", "depmap", "cancer cell line"],
+}
+GENOMICS_PHRASES = sorted({p for v in GENOMICS_DATA_TYPES.values() for p in v} |
+                          {"tcga", "gdc", "cbioportal", "cptac", "icgc", "genomic", "genomics", "dna", "rna",
+                           "pan-cancer", "pancancer", "bulk"})
+
 # Search terms to send to repositories for each platform (broader than the
 # phrases above, so we don't miss records that only name the vendor).
 PLATFORM_SEARCH_TERMS: Dict[str, List[str]] = {
@@ -166,6 +181,8 @@ def modalities(text: str) -> List[str]:
         found.append("spatial")
     if any(p in SINGLE_CELL_PLATFORMS for p in platforms) or any(has_phrase(low, p) for p in SINGLE_CELL_PHRASES):
         found.append("single-cell")
+    if any(has_phrase(low, p) for p in GENOMICS_PHRASES):
+        found.append("cancer-genomics")
     return found
 
 

@@ -115,6 +115,8 @@ class TenX(Source):
         return ((data or {}).get("data") or {}).get("results") or []
 
     def search(self, query: Query, limit: int = 20) -> List[Dataset]:
+        if query.modality == "cancer-genomics":
+            return []
         terms = [vocab.PLATFORM_SEARCH_TERMS.get(p, [p])[0] for p in query.platforms] + query.tissues + query.keywords
         if query.modality == "single-cell" and not query.platforms:
             terms.insert(0, "single cell")

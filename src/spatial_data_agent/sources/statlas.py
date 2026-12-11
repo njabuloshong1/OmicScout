@@ -138,7 +138,7 @@ class STAtlas(Source):
     homepage = HOME
 
     def search(self, query: Query, limit: int = 20) -> List[Dataset]:
-        if query.modality == "single-cell":
+        if query.modality != "spatial":
             return []  # the atlas only covers spatial studies
         params = {"status": DOWNLOADABLE, "limit": 100 if (query.keywords or len(query.tissues) > 1) else limit}
         if query.tissues:

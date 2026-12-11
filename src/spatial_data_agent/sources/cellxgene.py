@@ -139,6 +139,8 @@ class CELLxGENE(Source):
     homepage = "https://cellxgene.cziscience.com/datasets"
 
     def search(self, query: Query, limit: int = 20) -> List[Dataset]:
+        if query.modality == "cancer-genomics":
+            return []
         index = load_index(refresh=bool(os.environ.get("SDA_REFRESH_CELLXGENE")))
         hits = [r for r in index if matches(r, query)]
         hits.sort(key=lambda r: r.get("cell_count") or 0, reverse=True)
