@@ -185,6 +185,8 @@ def make_handler(app: App):
             try:
                 if url.path == "/":
                     return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+                if url.path in ("/icon.png", "/favicon.ico"):
+                    return self._send(200, (HERE / "icon.png").read_bytes(), "image/png")
                 if url.path == "/api/search":
                     return self._json(app.search(q))
                 if url.path == "/api/dataset":
@@ -250,9 +252,16 @@ def make_handler(app: App):
     return Handler
 
 
-def serve(host: str = "127.0.0.1", port: int = 8765, home: Optional[Path] = None, open_browser: bool = True) -> None:
+def make_server(host: str = "127.0.0.1", port: int = 8765, home: Optional[Path] = None):
+    """Build the HTTP server without starting it (port 0 picks a free port)."""
     app = App(home)
     httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    httpd.daemon_threads = True
+    return httpd, app
+
+
+def serve(host: str = "127.0.0.1", port: int = 8765, home: Optional[Path] = None, open_browser: bool = True) -> None:
+    httpd, app = make_server(host, port, home)
     url = f"http://{host}:{port}/"
     print(f"OmicScout is running at {url}  (Ctrl+C to stop)")
     print(f"Catalog: {app.catalog.path}   Downloads: {app.catalog.data_dir}")

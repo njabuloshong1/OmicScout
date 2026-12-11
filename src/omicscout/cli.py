@@ -321,6 +321,11 @@ def cmd_sources(args) -> int:
     return 0
 
 
+def cmd_app(args) -> int:
+    from .desktop import main as desktop_main
+    return desktop_main(["--home", args.home] if args.home else [])
+
+
 def cmd_serve(args) -> int:
     from .web.server import serve
     serve(host=args.host, port=args.port, home=Path(args.home) if args.home else None, open_browser=not args.no_browser)
@@ -418,6 +423,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("sources", help="list supported repositories")
     sp.set_defaults(func=cmd_sources)
+
+    sp = sub.add_parser("app", help="open OmicScout in its own desktop window")
+    sp.set_defaults(func=cmd_app)
 
     sp = sub.add_parser("serve", help="open the browser interface")
     sp.add_argument("--host", default="127.0.0.1")

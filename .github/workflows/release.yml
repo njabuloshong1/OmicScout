@@ -1,0 +1,56 @@
+name: desktop app
+# Builds the OmicScout desktop app for Windows and macOS.
+# Every push to main produces downloadable build artifacts; pushing a tag like v0.3.0
+# also publishes them as a GitHub Release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: OmicScout-windows-x64.zip
+          - os: macos-latest
+            asset: OmicScout-macos-arm64.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[desktop]" pyinstaller
+      - name: Build
+        run: pyinstaller packaging/omicscout.spec --noconfirm
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\OmicScout\OmicScout.exe -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "smoke test failed" }
+          Compress-Archive -Path dist\OmicScout -DestinationPath ${{ matrix.asset }}
+      - name: Smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          dist/OmicScout.app/Contents/MacOS/OmicScout --smoke-test
+          ditto -c -k --keepParent dist/OmicScout.app ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.asset }}

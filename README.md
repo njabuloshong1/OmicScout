@@ -112,15 +112,19 @@ pip install -e ".[standard]"
 | `analysis` | numpy, pandas, scipy, h5py, pyarrow, anndata | inspecting files, `.h5ad` conversion |
 | `standard` | `analysis` + matplotlib | the above plus QC figures (recommended) |
 | `plots` | `standard` + scanpy, igraph, leidenalg | `--cluster` (PCA, Leiden, UMAP) |
+| `desktop` | `standard` + pywebview | `omicscout app`: the interface in its own window instead of the browser |
 
-**Windows, no terminal:** double-click `start-windows.bat`. The first run creates a private environment, installs everything and opens the browser interface. **macOS/Linux:** run `./start-mac-linux.sh`.
+**Desktop app (easiest):** download `OmicScout-windows-x64.zip` (or the macOS version) from the repository's **Releases** page, unzip it and double-click `OmicScout.exe` (`OmicScout.app` on a Mac). It opens in its own window; nothing else to install. The app is not code-signed, so Windows may say "Windows protected your PC": click **More info → Run anyway** (macOS: right-click the app → **Open**). Closing the window stops OmicScout.
+
+**From source on Windows, no terminal:** double-click `start-windows.bat`. The first run creates a private environment, installs everything and opens the browser interface. **macOS/Linux:** run `./start-mac-linux.sh`.
 
 ## Use
 
-### Browser
+### Desktop window or browser
 
 ```bash
-omicscout serve            # opens http://127.0.0.1:8765
+omicscout app              # its own window (needs the desktop extra; otherwise opens the browser)
+omicscout serve            # in the browser at http://127.0.0.1:8765
 ```
 
 Type a request, pick repositories, click a result to see its files and the reasons for its rank, check the size, then click **Download & analyze**. The **Inspect a local folder** tab works on any data you already have, such as files downloaded from a vendor portal.
@@ -183,6 +187,10 @@ Any of these may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be 
 - Very large datasets (hundreds of GB) are supported by the downloader, but inspection loads the expression matrix into memory. Use `--include` to fetch only the cell-level outputs (e.g. `"*cell_feature_matrix*" "*cells*" "*experiment.xenium"`) and skip transcripts and images.
 - Large single-cell atlases (millions of cells) are listed and downloaded fine, but inspecting them needs a lot of memory. Pick a tissue-specific dataset for references where you can.
 - Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection. GEO, Figshare, BioStudies and Dryad answered `pytest -m live` on Windows. CELLxGENE, the ST Atlas and paper search also passed live on Windows; 10x Genomics refused automated search from the Windows test machine, so there the agent falls back to a link: run `pytest -m live` to check them. If a service changes its API, that one connector fails and the others carry on.
+
+## Building the desktop app
+
+`packaging/omicscout.spec` is a PyInstaller recipe; GitHub Actions (`.github/workflows/release.yml`) builds the Windows and macOS apps on every push and publishes them when a version tag such as `v0.3.0` is pushed. To build locally: `pip install ".[desktop]" pyinstaller` then `pyinstaller packaging/omicscout.spec --noconfirm`. `OmicScout --smoke-test [folder]` checks a build without opening a window.
 
 ## Development
 

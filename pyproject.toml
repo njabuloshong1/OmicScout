@@ -22,6 +22,7 @@ dependencies = []  # searching and downloading use only the standard library
 [project.optional-dependencies]
 analysis = ["numpy>=1.23", "pandas>=1.5", "scipy>=1.9", "h5py>=3.7", "pyarrow>=10", "anndata>=0.9", "openpyxl>=3"]
 standard = ["omicscout[analysis]", "matplotlib>=3.6"]
+desktop = ["omicscout[standard]", "pywebview>=5"]
 plots = ["omicscout[standard]", "scanpy>=1.9", "igraph", "leidenalg"]
 all = ["omicscout[plots]"]
 dev = ["omicscout[standard]", "pytest>=7"]
@@ -29,11 +30,14 @@ dev = ["omicscout[standard]", "pytest>=7"]
 [project.scripts]
 omicscout = "omicscout.cli:main"
 
+[project.gui-scripts]
+omicscout-app = "omicscout.desktop:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-omicscout = ["web/index.html"]
+omicscout = ["web/index.html", "web/icon.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
