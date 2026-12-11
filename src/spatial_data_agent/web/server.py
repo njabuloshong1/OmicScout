@@ -60,7 +60,8 @@ class App:
         sources = [s for s in params.get("sources", "").split(",") if s] or None
         agent = Agent(sources=sources, catalog=self.catalog, use_llm=params.get("llm", "1") == "1")
         mode = params.get("mode") if params.get("mode") in ("spatial", "single-cell") else None
-        res = agent.search(params.get("q", ""), limit=int(params.get("limit", 20)), modality=mode)
+        res = agent.search(params.get("q", ""), limit=int(params.get("limit", 20)), modality=mode,
+                           show_all=params.get("all") == "1")
         return res.to_dict()
 
     # ---- papers

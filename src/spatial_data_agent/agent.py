@@ -23,6 +23,7 @@ class SearchResult:
     datasets: List[Dataset]
     errors: Dict[str, str] = field(default_factory=dict)
     searched: List[str] = field(default_factory=list)
+    hidden: int = 0  # weak matches left out (see Agent._relevant)
 
     def to_dict(self) -> dict:
         return {
@@ -30,6 +31,7 @@ class SearchResult:
             "understood_as": self.query.describe(),
             "searched": self.searched,
             "errors": self.errors,
+            "hidden": self.hidden,
             "datasets": [d.to_dict() for d in self.datasets],
         }
 
@@ -46,7 +48,8 @@ class Agent:
         return llm.refine(text, modality) if self.use_llm else parse_query(text, modality)
 
     def search(self, text: str, limit: int = 20, list_files: bool = True, top: int = 25,
-               progress: Callable[[str], None] = lambda m: None, modality: Optional[str] = None) -> SearchResult:
+               progress: Callable[[str], None] = lambda m: None, modality: Optional[str] = None,
+               show_all: bool = False) -> SearchResult:
         q = self.parse(text, modality)
         result = SearchResult(query=q, datasets=[], searched=[s.name for s in self.sources])
         progress(f"Understood as: {q.describe()}")
@@ -83,11 +86,32 @@ class Agent:
                 infer_from_filenames(ds)
             ranked = rank(ranked, q)
 
+        if not show_all:
+            kept = [d for d in ranked if self._relevant(d, q)]
+            result.hidden = len(ranked) - len(kept)
+            ranked = kept
         self._cross_link(ranked)
         for ds in ranked:
             self.catalog.save(ds, query=text)
         result.datasets = ranked
         return result
+
+    # Repositories whose search matches loose free text (any word anywhere), so they return noise.
+    FREE_TEXT = {"BioStudies", "Zenodo", "Figshare", "Dryad"}
+
+    @classmethod
+    def _relevant(cls, ds: Dataset, q: Query) -> bool:
+        """Hide weak matches from loose free-text repositories: they need a positive score and the
+        requested platform or data type somewhere. GEO (whose query already requires the platform),
+        curated catalogs and links are always kept."""
+        if ds.download == "manual" or ds.source not in cls.FREE_TEXT:
+            return True
+        if ds.score <= 0:
+            return False
+        platforms = set(ds.get("platform") or []) | set(ds.get("platform_from_files") or [])
+        if q.platforms:
+            return bool(platforms & set(q.platforms)) or q.modality in (ds.get("modality") or [])
+        return q.modality in (ds.get("modality") or []) or bool(platforms)
 
     def list_files(self, ds: Dataset) -> Dataset:
         try:

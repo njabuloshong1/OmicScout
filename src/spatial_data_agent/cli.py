@@ -85,6 +85,8 @@ def print_results(result, show: int) -> None:
             print(f"     ⚠ {w}")
     if len(result.datasets) > show:
         print(f"\n… {len(result.datasets) - show} more (use --show {len(result.datasets)})")
+    if result.hidden:
+        print(f"({result.hidden} weak matches hidden; add --all to see them)")
     print("\nNext: sda show <id>   ·   sda download <id>   ·   sda run \"<request>\" to do it all")
 
 
@@ -94,7 +96,7 @@ def cmd_search(args) -> int:
     agent = Agent(sources=args.sources, catalog=_catalog(args), use_llm=not args.no_llm)
     log = (lambda m: None) if args.json else (lambda m: print(f"  {m}", file=sys.stderr))
     result = agent.search(args.request, limit=args.limit, list_files=not args.no_files, progress=log,
-                          modality=args.mode)
+                          modality=args.mode, show_all=args.all)
     if args.report:
         report.write(Path(args.report), report.search_markdown(result))
         print(f"Report written to {args.report}", file=sys.stderr)
@@ -172,7 +174,7 @@ def cmd_run(args) -> int:
     cat = _catalog(args)
     agent = Agent(sources=args.sources, catalog=cat, use_llm=not args.no_llm)
     result = agent.search(args.request, limit=args.limit, progress=lambda m: print(f"  {m}", file=sys.stderr),
-                          modality=args.mode)
+                          modality=args.mode, show_all=args.all)
     print_results(result, args.show)
     candidates = [d for d in result.datasets if d.download == "direct" and d.files]
     if not candidates:
@@ -338,6 +340,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--sources", type=lambda s: s.split(","),
                         help="comma list: geo,zenodo,figshare,biostudies,dryad,cellxgene,atlas,10x,vendor")
         sp.add_argument("--no-llm", action="store_true", help="never call an LLM, even if an API key is set")
+        sp.add_argument("--all", action="store_true", help="also show weak matches that are hidden by default")
         sp.add_argument("--mode", choices=["spatial", "single-cell"],
                         help="force the data type (default: read from the request)")
 

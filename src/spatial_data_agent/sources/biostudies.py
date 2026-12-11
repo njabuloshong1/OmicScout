@@ -32,8 +32,8 @@ class BioStudies(Source):
         out = []
         for h in data.get("hits", []):
             acc = h.get("accession", "")
-            if not acc:
-                continue
+            if not acc or acc.startswith("S-EPMC"):
+                continue  # S-EPMC records are journal-article supplements, not deposited datasets
             ds = Dataset(
                 source=self.name,
                 accession=acc,

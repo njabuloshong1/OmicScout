@@ -78,7 +78,8 @@ def test_figshare(monkeypatch):
 def test_biostudies(monkeypatch):
     def fake(url, **kw):
         if url.endswith("/search"):
-            return {"hits": [{"accession": "E-MTAB-1", "title": "Xenium lung", "content": "human", "isPublic": True}]}
+            return {"hits": [{"accession": "E-MTAB-1", "title": "Xenium lung", "content": "human", "isPublic": True},
+                             {"accession": "S-EPMC7551628", "title": "Jellyfish microbiome", "content": "human"}]}
         if url.endswith("/info"):
             return {"httpLink": "https://ftp.ebi.ac.uk/biostudies/fire/E-MTAB-/001/E-MTAB-1"}
         return {"section": {"files": [[{"path": "outs/cells.parquet", "size": 5, "type": "file"}]],

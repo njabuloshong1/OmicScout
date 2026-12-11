@@ -103,3 +103,21 @@ def test_search_uses_previously_verified_facts(tmp_path):
     agent.sources = [FakeSource("A", [Dataset("A", "1", "Xenium human lung cancer 5,000-gene panel", "u", files_listed=True)])]
     [d] = agent.search("human lung cancer Xenium with at least 1000 genes", list_files=False).datasets
     assert d.get("n_genes") == 377 and any("only 377 genes" in r for r in d.reasons)
+
+
+def test_weak_free_text_matches_hidden(tmp_path):
+    def mk(source, acc, title):
+        d = Dataset(source, acc, title, "u", files_listed=True)
+        return d
+    jelly = mk("BioStudies", "E-MTAB-1", "Parasitic infection in human-associated jellyfish")
+    emphysema = mk("Zenodo", "2", "Emphysema and lung cancer risk in human cohorts")
+    xen = mk("Zenodo", "3", "Xenium spatial map of human lung cancer")
+    spatial_no_platform = mk("Figshare", "4", "Spatial transcriptomics of human lung adenocarcinoma")
+    geo = mk("GEO", "GSE9", "Human lung cancer cohort")  # GEO's own query already required the platform
+    agent = Agent(sources=["zenodo"], catalog=Catalog(tmp_path), use_llm=False)
+    agent.sources = [FakeSource("BioStudies", [jelly]), FakeSource("Zenodo", [emphysema, xen]),
+                     FakeSource("Figshare", [spatial_no_platform]), FakeSource("GEO", [geo])]
+    res = agent.search("human lung cancer Xenium", list_files=False)
+    kept = {d.accession for d in res.datasets}
+    assert kept == {"3", "4", "GSE9"} and res.hidden == 2
+    assert len(agent.search("human lung cancer Xenium", list_files=False, show_all=True).datasets) == 5

@@ -166,7 +166,7 @@ async function search() {
   try {
     const d = await api(`/api/search?q=${encodeURIComponent(q)}&sources=${src}&llm=${$("#llm").checked?1:0}&mode=${$("#mode").value}`);
     const errs = Object.entries(d.errors).map(([k,v]) => `<div class="warn">${esc(k)} unavailable: ${esc(v)}</div>`).join("");
-    $("#status").innerHTML = `<div class="understood">Understood as: <b>${esc(d.understood_as)}</b> · ${d.datasets.filter(x => x.download !== "manual").length} candidates${errs}</div>
+    $("#status").innerHTML = `<div class="understood">Understood as: <b>${esc(d.understood_as)}</b> · ${d.datasets.filter(x => x.download !== "manual").length} candidates${d.hidden ? ` <span class="meta">(${d.hidden} weak matches hidden)</span>` : ""}${errs}</div>
       <p class="legend">Solid green = verified from files · blue = repository metadata · dashed = guessed from text</p>`;
     // Links to sites we can't search automatically (10x when it refuses, Vizgen, Bruker) go in a box on top.
     const links = d.datasets.filter(x => x.download === "manual");
