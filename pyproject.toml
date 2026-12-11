@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spatial-data-agent"
+version = "0.1.0"
+description = "Find, download and characterize public spatial transcriptomics datasets from a plain-language description."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Njabulo Sinethemba Shongwe" }]
+requires-python = ">=3.9"
+keywords = ["spatial transcriptomics", "xenium", "merscope", "cosmx", "visium", "geo", "zenodo", "bioinformatics"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = []  # searching and downloading use only the standard library
+
+[project.optional-dependencies]
+analysis = ["numpy>=1.23", "pandas>=1.5", "scipy>=1.9", "h5py>=3.7", "pyarrow>=10", "anndata>=0.9"]
+standard = ["spatial-data-agent[analysis]", "matplotlib>=3.6"]
+plots = ["spatial-data-agent[standard]", "scanpy>=1.9", "igraph", "leidenalg"]
+all = ["spatial-data-agent[plots]"]
+dev = ["spatial-data-agent[standard]", "pytest>=7"]
+
+[project.scripts]
+sda = "spatial_data_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+spatial_data_agent = ["web/index.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: hits real repository APIs (run with -m live)"]
+addopts = "-m 'not live'"

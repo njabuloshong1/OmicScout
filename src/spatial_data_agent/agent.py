@@ -1,0 +1,132 @@
+"""The orchestrator: parse -> search every repository -> enrich -> rank -> catalog."""
+from __future__ import annotations
+
+import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional
+
+from . import llm
+from .catalog import Catalog
+from .infer import apply_text_inference, infer_from_filenames
+from .models import Dataset
+from .query import Query, parse_query
+from .rank import rank
+from .sources import get_sources
+
+_GSE = re.compile(r"\bGSE\d{1,7}\b")
+
+
+@dataclass
+class SearchResult:
+    query: Query
+    datasets: List[Dataset]
+    errors: Dict[str, str] = field(default_factory=dict)
+    searched: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "query": self.query.to_dict(),
+            "understood_as": self.query.describe(),
+            "searched": self.searched,
+            "errors": self.errors,
+            "datasets": [d.to_dict() for d in self.datasets],
+        }
+
+
+class Agent:
+    def __init__(self, sources: Optional[List[str]] = None, catalog: Optional[Catalog] = None,
+                 use_llm: bool = True, workers: int = 8):
+        self.sources = get_sources(sources)
+        self.catalog = catalog or Catalog()
+        self.use_llm = use_llm
+        self.workers = workers
+
+    def parse(self, text: str) -> Query:
+        return llm.refine(text) if self.use_llm else parse_query(text)
+
+    def search(self, text: str, limit: int = 20, list_files: bool = True, top: int = 25,
+               progress: Callable[[str], None] = lambda m: None) -> SearchResult:
+        q = self.parse(text)
+        result = SearchResult(query=q, datasets=[], searched=[s.name for s in self.sources])
+        progress(f"Understood as: {q.describe()}")
+
+        found: List[Dataset] = []
+        with ThreadPoolExecutor(max_workers=self.workers) as pool:
+            futures = {pool.submit(src.search, q, limit): src for src in self.sources}
+            for fut in as_completed(futures):
+                src = futures[fut]
+                try:
+                    hits = fut.result()
+                    progress(f"{src.name}: {len(hits)} record(s)")
+                    found.extend(hits)
+                except Exception as exc:  # one failing repository must not sink the search
+                    result.errors[src.name] = str(exc)
+                    progress(f"{src.name}: failed ({str(exc)[:120]})")
+
+        found = self._dedupe(found)
+        for ds in found:
+            apply_text_inference(ds)
+            self.catalog.merge_known(ds)  # reuse facts verified in earlier sessions
+        ranked = rank(found, q)
+
+        if list_files:
+            # File listings cost a request each, so only fetch them for the best candidates.
+            by_name = {s.name: s for s in self.sources}
+            todo = [d for d in ranked[:top] if not d.files_listed and d.source in by_name]
+            if todo:
+                progress(f"Listing files for {len(todo)} candidate(s)...")
+            with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                list(pool.map(lambda d: self._safe_list(by_name[d.source], d), todo))
+            for ds in ranked:
+                infer_from_filenames(ds)
+            ranked = rank(ranked, q)
+
+        self._cross_link(ranked)
+        for ds in ranked:
+            self.catalog.save(ds, query=text)
+        result.datasets = ranked
+        return result
+
+    def list_files(self, ds: Dataset) -> Dataset:
+        try:
+            src = get_sources([ds.source])[0]
+        except ValueError:
+            return ds
+        if not ds.files_listed:
+            self._safe_list(src, ds)
+            infer_from_filenames(ds)
+            self.catalog.save(ds)
+        return ds
+
+    @staticmethod
+    def _safe_list(src, ds: Dataset) -> None:
+        try:
+            src.list_files(ds)
+        except Exception as exc:
+            ds.files_listed = True
+            ds.warnings.append(f"File listing failed: {exc}")
+
+    @staticmethod
+    def _dedupe(items: List[Dataset]) -> List[Dataset]:
+        seen: Dict[str, Dataset] = {}
+        out = []
+        for ds in items:
+            keys = [ds.uid] + ([f"doi:{ds.doi.lower()}"] if ds.doi else [])
+            if any(k in seen for k in keys):
+                continue
+            for k in keys:
+                seen[k] = ds
+            out.append(ds)
+        return out
+
+    @staticmethod
+    def _cross_link(items: List[Dataset]) -> None:
+        """Note when a Zenodo/Figshare record cites a GEO series that is also in the results."""
+        geo = {d.accession: d for d in items if d.source == "GEO"}
+        for ds in items:
+            if ds.source == "GEO":
+                continue
+            for acc in set(_GSE.findall(f"{ds.title} {ds.description}")):
+                if acc in geo:
+                    ds.warnings.append(f"Mentions {acc}, also in these results: may be the same data.")

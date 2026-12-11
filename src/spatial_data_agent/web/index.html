@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spatial Data Agent</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2327; --muted: #69737a; --line: #e2e0d8;
+    --accent: #1f6f78; --accent-soft: #e3f0f0; --warn: #a15c07; --warn-soft: #fbf0df;
+    --ok: #2e7d4f; --bad: #a63d40; --mono: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #15191b; --panel: #1d2326; --ink: #e7eaec; --muted: #9aa5ab; --line: #2e3639;
+            --accent: #5fb7bf; --accent-soft: #1c3336; --warn: #e3a64f; --warn-soft: #3a2e1c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 22px 28px 12px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 21px; margin: 0; letter-spacing: -0.01em; }
+  header span { color: var(--muted); font-size: 14px; }
+  nav { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+  nav button { background: none; border: 0; padding: 10px 14px; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.on { color: var(--ink); border-bottom-color: var(--accent); }
+  main { padding: 20px 28px 60px; max-width: 1280px; }
+  .search { display: flex; gap: 8px; }
+  .search input { flex: 1; padding: 12px 14px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  button.primary { background: var(--accent); color: #fff; border: 0; padding: 0 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.ghost { background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 7px 12px; border-radius: 7px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .chip { font-size: 13px; padding: 4px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); border: 0; cursor: pointer; }
+  .opts { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 13px; margin: 8px 0 18px; }
+  .opts label { display: inline-flex; gap: 5px; align-items: center; }
+  .understood { padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; font-size: 14px; }
+  .understood b { color: var(--accent); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; }
+  .card:hover, .card.sel { border-color: var(--accent); }
+  .card h3 { font-size: 15px; margin: 0 0 4px; line-height: 1.35; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .score { float: right; font-family: var(--mono); font-size: 12px; color: var(--accent); margin-left: 8px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); }
+  .tag.verified { border-color: var(--ok); color: var(--ok); }
+  .tag.reported { border-color: var(--accent); color: var(--accent); }
+  .tag.inferred { border-style: dashed; color: var(--muted); }
+  .warn { font-size: 12.5px; color: var(--warn); background: var(--warn-soft); padding: 4px 8px; border-radius: 6px; margin-top: 6px; }
+  .detail { position: sticky; top: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; max-height: calc(100vh - 24px); overflow: auto; }
+  .detail h2 { font-size: 17px; margin: 0 0 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 10px 0; }
+  td, th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  .files { font-family: var(--mono); font-size: 12px; max-height: 200px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .row input { padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 13px; background: var(--bg); color: var(--ink); }
+  .log { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; background: var(--bg); border-radius: 6px; padding: 8px 10px; max-height: 220px; overflow: auto; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .reasons { font-size: 13px; margin: 6px 0; padding-left: 18px; }
+  .legend { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  img.fig { max-width: 100%; border-radius: 6px; margin: 6px 0; border: 1px solid var(--line); }
+  .hidden { display: none; }
+  a { color: var(--accent); }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header><h1>Spatial Data Agent</h1><span>Describe the data you need. It finds it in public repositories, downloads it and tells you what is really inside.</span></header>
+<nav>
+  <button class="on" data-tab="find">Find data</button>
+  <button data-tab="local">Inspect a local folder</button>
+  <button data-tab="catalog">My catalog</button>
+</nav>
+<main>
+  <section id="tab-find">
+    <div class="search">
+      <input id="q" placeholder="e.g. human lung cancer Xenium datasets with at least 1,000 genes" autofocus>
+      <button class="primary" id="go">Search</button>
+    </div>
+    <div class="chips" id="examples"></div>
+    <div class="opts" id="sources"></div>
+    <div id="status"></div>
+    <div class="layout">
+      <div id="results"></div>
+      <div id="detail" class="detail hidden"></div>
+    </div>
+  </section>
+
+  <section id="tab-local" class="hidden">
+    <p>Point the agent at any folder of Xenium, MERSCOPE, CosMx, Visium or .h5ad files, for example data you downloaded from a vendor portal.</p>
+    <div class="row"><input id="lpath" style="flex:1;min-width:300px" placeholder="Folder path, e.g. E:\data\xenium_lung"></div>
+    <div class="row">
+      <label><input type="checkbox" id="lconv"> Convert to .h5ad</label>
+      <label><input type="checkbox" id="lfig" checked> QC figures</label>
+      <button class="primary" id="lgo" style="padding:8px 16px">Inspect</button>
+    </div>
+    <div id="lout"></div>
+  </section>
+
+  <section id="tab-catalog" class="hidden">
+    <div class="row"><input id="cq" placeholder="Filter by title or id"><button class="ghost" id="cgo">Refresh</button></div>
+    <div id="cout"></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const size = n => { if (n == null) return "unknown size"; const u=["B","KB","MB","GB","TB"]; let i=0; while (n>=1024 && i<4) { n/=1024; i++; } return (i? n.toFixed(1): n) + " " + u[i]; };
+const EXAMPLES = ["Xenium", "MERSCOPE", "CosMx ovarian cancer", "human lung cancer Xenium with at least 1000 genes",
+  "annotated breast cancer spatial datasets", "mouse brain MERFISH", "Visium HD colorectal cancer"];
+const SOURCES = [["geo","GEO"],["zenodo","Zenodo"],["figshare","Figshare"],["biostudies","BioStudies"],["dryad","Dryad"],["vendor","Vendor portals"]];
+const FIELDS = [["platform","Platform"],["platform_from_files","Platform (file names)"],["species","Species"],["tissue","Tissue"],["disease","Condition"],
+  ["n_samples","Samples"],["n_cells","Cells"],["n_genes","Genes"],["annotations","Annotations"],["spatial_coordinates","Coordinates"],["expression","Expression"]];
+let current = null;
+
+EXAMPLES.forEach(e => { const b = document.createElement("button"); b.className = "chip"; b.textContent = e; b.onclick = () => { $("#q").value = e; search(); }; $("#examples").append(b); });
+$("#sources").innerHTML = SOURCES.map(([k,l]) => `<label><input type="checkbox" value="${k}" checked> ${l}</label>`).join("") +
+  `<label title="Uses an LLM to read your request if an API key is set"><input type="checkbox" id="llm" checked> LLM assist (if configured)</label>`;
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  ["find","local","catalog"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  if (b.dataset.tab === "catalog") loadCatalog();
+});
+$("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") search(); };
+
+function val(v) { if (Array.isArray(v)) return v.slice(0,4).join(", ") + (v.length>4?"…":""); if (typeof v === "boolean") return v?"yes":"no"; if (typeof v === "number") return v.toLocaleString(); return v; }
+function tags(md) {
+  const SUFFIX = {n_cells: " cells", n_genes: " genes", n_samples: " sample(s)"};
+  return FIELDS.filter(([k]) => md[k] && md[k].value !== false && !["platform_from_files","expression","spatial_coordinates"].includes(k))
+    .map(([k,l]) => `<span class="tag ${md[k].status}" title="${md[k].status}: ${esc(md[k].note)}">${k==="annotations" ? "annotated" : esc(val(md[k].value)) + (SUFFIX[k]||"")}</span>`).join("");
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d;
+}
+
+async function search() {
+  const q = $("#q").value.trim(); if (!q) return;
+  const src = [...document.querySelectorAll("#sources input[value]:checked")].map(i => i.value).join(",");
+  $("#status").innerHTML = `<p><span class="spinner"></span> Searching ${src.split(",").length} repositories and listing files… this can take 10–30 seconds.</p>`;
+  $("#results").innerHTML = ""; $("#detail").classList.add("hidden");
+  try {
+    const d = await api(`/api/search?q=${encodeURIComponent(q)}&sources=${src}&llm=${$("#llm").checked?1:0}`);
+    const errs = Object.entries(d.errors).map(([k,v]) => `<div class="warn">${esc(k)} unavailable: ${esc(v)}</div>`).join("");
+    $("#status").innerHTML = `<div class="understood">Understood as: <b>${esc(d.understood_as)}</b> · ${d.datasets.length} candidates${errs}</div>
+      <p class="legend">Solid green = verified from files · blue = repository metadata · dashed = guessed from text</p>`;
+    if (!d.datasets.length) { $("#results").innerHTML = `<div class="empty">No datasets found. Try fewer words.</div>`; return; }
+    $("#results").innerHTML = d.datasets.map((ds, i) => `
+      <div class="card" data-uid="${esc(ds.uid)}">
+        <span class="score">${ds.score.toFixed(1)}</span>
+        <h3>${i+1}. ${esc(ds.title)}</h3>
+        <div class="meta">${esc(ds.source)} · ${esc(ds.accession)} · ${ds.download==="manual"?"manual download":ds.files.length? ds.files.length+" files, "+size(ds.total_size) : "files not listed yet"}${ds.published? " · "+esc(ds.published):""}</div>
+        <div class="tags">${tags(ds.metadata)}</div>
+        ${ds.warnings.slice(0,1).map(w => `<div class="warn">${esc(w)}</div>`).join("")}
+      </div>`).join("");
+    document.querySelectorAll(".card").forEach(c => c.onclick = () => { document.querySelectorAll(".card").forEach(x => x.classList.toggle("sel", x===c)); show(c.dataset.uid); });
+  } catch (e) { $("#status").innerHTML = `<div class="warn">Search failed: ${esc(e.message)}</div>`; }
+}
+
+async function show(uid) {
+  const el = $("#detail"); el.classList.remove("hidden"); el.innerHTML = `<span class="spinner"></span> Loading…`;
+  const ds = await api(`/api/dataset?id=${encodeURIComponent(uid)}`); current = ds;
+  const rows = FIELDS.filter(([k]) => ds.metadata[k]).map(([k,l]) => `<tr><th>${l}</th><td>${esc(val(ds.metadata[k].value))}</td><td><span class="tag ${ds.metadata[k].status}">${ds.metadata[k].status}</span></td></tr>`).join("");
+  const dl = ds.download === "manual"
+    ? `<p>This is a vendor portal. Download the files there by hand, then use <b>Inspect a local folder</b>.</p>`
+    : ds.download === "restricted" ? `<div class="warn">Access is restricted. Request access on the record page.</div>`
+    : ds.files.length ? `<h3>Download & analyze</h3>
+      <div class="row"><input id="inc" placeholder="only files like *.h5 *cells*" style="flex:1"><input id="exc" placeholder="skip files like *transcripts* *.tif" style="flex:1"></div>
+      <div class="row"><label>Max <input id="maxgb" type="number" value="50" style="width:70px"> GB</label>
+      <button class="ghost" id="planb">Check size</button><button class="primary" id="dlb" style="padding:7px 14px">Download & analyze</button></div>
+      <div id="plan"></div><div id="job"></div>` : `<p class="meta">No files listed for this record. Open the record page.</p>`;
+  const insp = (ds.inspections || []).map(renderInspection).join("");
+  el.innerHTML = `<h2>${esc(ds.title)}</h2>
+    <div class="meta">${esc(ds.uid)} · <a href="${esc(ds.url)}" target="_blank" rel="noopener">open record ↗</a>${ds.doi? " · DOI "+esc(ds.doi):""}</div>
+    <table>${rows}</table>
+    <b>Why it ranks here</b><ul class="reasons">${ds.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+    ${ds.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join("")}
+    ${ds.description? `<details><summary>Description</summary><p style="font-size:13.5px">${esc(ds.description)}</p></details>`:""}
+    ${ds.files.length? `<p><b>Files</b> (${ds.files.length}, ${size(ds.total_size)})</p><div class="files">${ds.files.map(f => `${esc(size(f.size)).padStart(10," ")}  ${esc(f.name)}`).join("<br>")}</div>`:""}
+    ${Object.keys(ds.downloaded||{}).length? `<p class="meta">Already downloaded: ${Object.keys(ds.downloaded).length} file(s)</p>`:""}
+    ${dl}${insp}`;
+  const body = () => ({id: ds.uid, include: $("#inc").value.split(/\s+/).filter(Boolean), exclude: $("#exc").value.split(/\s+/).filter(Boolean), max_gb: $("#maxgb").value});
+  if ($("#planb")) $("#planb").onclick = async () => { const p = await api("/api/plan", body()); $("#plan").innerHTML = `<div class="log">${esc(p.summary)}</div>`; };
+  if ($("#dlb")) $("#dlb").onclick = async () => {
+    const p = await api("/api/plan", body());
+    if (!p.ok) { $("#plan").innerHTML = `<div class="log">${esc(p.summary)}</div>`; return; }
+    if (!confirm(`Download ${p.files.length} file(s), ${p.total}?\n\n${p.summary}`)) return;
+    const {job} = await api("/api/download", body()); watch(job, $("#job"));
+  };
+}
+
+function renderInspection(r) {
+  return (r.samples||[]).map(s => `<h3>${esc(s.sample)} <span class="tag verified">verified</span></h3>
+    <table><tr><th>Platform</th><td>${esc(s.platform)}</td></tr><tr><th>Cells</th><td>${s.n_cells.toLocaleString()}</td></tr>
+    <tr><th>Genes</th><td>${s.n_genes.toLocaleString()} (+${s.n_control_probes} controls)</td></tr><tr><th>Expression</th><td>${esc(s.expression)}</td></tr>
+    <tr><th>Median transcripts / cell</th><td>${s.median_counts_per_cell.toFixed(1)}</td></tr><tr><th>Median genes / cell</th><td>${s.median_genes_per_cell.toFixed(1)}</td></tr>
+    <tr><th>Sparsity</th><td>${s.sparsity}</td></tr><tr><th>Coordinates</th><td>${s.spatial_coordinates?"yes":"no"}</td></tr>
+    <tr><th>Annotations</th><td>${s.annotations.length? s.annotations.map(a => `${esc(a.column)} (${a.n_categories}: ${esc(a.examples.slice(0,4).join(", "))})`).join("<br>") : "none found"}</td></tr></table>
+    ${(s.warnings||[]).map(w => `<div class="warn">${esc(w)}</div>`).join("")}
+    <details><summary>Gene panel (${s.gene_panel.length})</summary><div class="files">${esc(s.gene_panel.join(", "))}</div></details>`).join("")
+    + (r.errors||[]).map(e => `<div class="warn">${esc(e)}</div>`).join("");
+}
+
+function watch(job, el) {
+  const t = setInterval(async () => {
+    const j = await api(`/api/jobs/${job}`);
+    const pr = j.progress; const pct = pr && pr.total ? Math.round(100*pr.done/pr.total) : 0;
+    el.innerHTML = `<p><b>${j.status === "running" ? '<span class="spinner"></span> Working…' : j.status === "done" ? "Done" : "Failed"}</b> ${pr? esc(pr.text):""}</p>
+      ${pr && pr.total ? `<div class="bar"><div style="width:${pct}%"></div></div>`:""}<div class="log">${esc(j.log.join("\n"))}</div>`;
+    if (j.status !== "running") {
+      clearInterval(t);
+      if (j.result) {
+        if (j.result.inspection) el.innerHTML += renderInspection(j.result.inspection);
+        (j.result.figures||[]).forEach(f => el.innerHTML += `<img class="fig" src="/file?path=${encodeURIComponent(f)}">`);
+        if (j.result.report) el.innerHTML += `<p class="meta">Report saved: ${esc(j.result.report)}</p>`;
+      }
+    }
+  }, 1000);
+}
+
+$("#lgo").onclick = async () => {
+  const path = $("#lpath").value.trim(); if (!path) return;
+  try { const {job} = await api("/api/inspect", {path, convert: $("#lconv").checked, figures: $("#lfig").checked}); watch(job, $("#lout")); }
+  catch (e) { $("#lout").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+};
+
+async function loadCatalog() {
+  const rows = await api(`/api/catalog?q=${encodeURIComponent($("#cq").value)}`);
+  $("#cout").innerHTML = rows.length ? `<table><tr><th>Dataset</th><th>Source</th><th>Downloaded</th><th>Inspected</th><th>Last seen</th></tr>` +
+    rows.map(r => `<tr><td>${esc(r.title)}<br><span class="meta">${esc(r.uid)}</span></td><td>${esc(r.source)}</td><td>${r.files_downloaded||""}</td><td>${r.inspected?"✔":""}</td><td class="meta">${esc(r.last_seen.slice(0,10))}</td></tr>`).join("") + `</table>`
+    : `<div class="empty">Nothing yet. Search for something first.</div>`;
+}
+$("#cgo").onclick = loadCatalog;
+</script>
+</body>
+</html>

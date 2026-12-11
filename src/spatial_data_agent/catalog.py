@@ -1,0 +1,135 @@
+"""Local SQLite catalog: every dataset seen, downloaded and inspected.
+
+It lets the agent skip files already on disk and lets users browse what they
+have collected. Default location: ``~/.spatial-data-agent/catalog.db``
+(override with ``SDA_HOME`` or ``--home``).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .models import Dataset
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS datasets (
+    uid TEXT PRIMARY KEY,
+    source TEXT, accession TEXT, title TEXT, doi TEXT,
+    data TEXT NOT NULL,
+    first_seen TEXT, last_seen TEXT, last_query TEXT
+);
+CREATE TABLE IF NOT EXISTS downloads (
+    uid TEXT, file TEXT, path TEXT, size INTEGER, checksum_ok INTEGER, at TEXT,
+    PRIMARY KEY (uid, file)
+);
+CREATE TABLE IF NOT EXISTS inspections (
+    uid TEXT, path TEXT, report TEXT, at TEXT,
+    PRIMARY KEY (uid, path)
+);
+"""
+
+
+def default_home() -> Path:
+    return Path(os.environ.get("SDA_HOME") or Path.home() / ".spatial-data-agent")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Catalog:
+    def __init__(self, home: Optional[Path] = None):
+        self.home = Path(home) if home else default_home()
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.path = self.home / "catalog.db"
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(self.path, check_same_thread=False)
+        self._conn.executescript(SCHEMA)
+        self._conn.commit()
+
+    @property
+    def data_dir(self) -> Path:
+        d = Path(os.environ.get("SDA_DATA_DIR") or self.home / "data")
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def save(self, ds: Dataset, query: str = "") -> None:
+        now = _now()
+        with self._lock:
+            row = self._conn.execute("SELECT data FROM datasets WHERE uid=?", (ds.uid,)).fetchone()
+            if row:
+                # Keep verified facts from earlier inspections when a search re-finds the record.
+                old = Dataset.from_dict(json.loads(row[0]))
+                for key, ev in old.metadata.items():
+                    ds.set(key, ev.value, ev.status, ev.note)
+            self._conn.execute(
+                """INSERT INTO datasets (uid, source, accession, title, doi, data, first_seen, last_seen, last_query)
+                   VALUES (?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(uid) DO UPDATE SET title=excluded.title, doi=excluded.doi, data=excluded.data,
+                   last_seen=excluded.last_seen, last_query=excluded.last_query""",
+                (ds.uid, ds.source, ds.accession, ds.title, ds.doi, json.dumps(ds.to_dict()), now, now, query),
+            )
+            self._conn.commit()
+
+    def merge_known(self, ds: Dataset) -> None:
+        """Bring in stronger metadata recorded earlier (e.g. verified by inspecting files)."""
+        row = self._conn.execute("SELECT data FROM datasets WHERE uid=?", (ds.uid,)).fetchone()
+        if row:
+            old = Dataset.from_dict(json.loads(row[0]))
+            for key, ev in old.metadata.items():
+                ds.set(key, ev.value, ev.status, ev.note)
+
+    def get(self, uid: str) -> Optional[Dataset]:
+        row = self._conn.execute("SELECT data FROM datasets WHERE uid=?", (uid,)).fetchone()
+        if row:
+            return Dataset.from_dict(json.loads(row[0]))
+        # Allow bare accessions such as "GSE250346".
+        rows = self._conn.execute("SELECT data FROM datasets WHERE accession=?", (uid,)).fetchall()
+        if len(rows) == 1:
+            return Dataset.from_dict(json.loads(rows[0][0]))
+        return None
+
+    def list(self, text: str = "", limit: int = 200) -> List[Dict[str, Any]]:
+        like = f"%{text}%"
+        rows = self._conn.execute(
+            """SELECT d.uid, d.source, d.title, d.last_seen,
+                      (SELECT COUNT(*) FROM downloads w WHERE w.uid=d.uid),
+                      (SELECT COUNT(*) FROM inspections i WHERE i.uid=d.uid)
+               FROM datasets d WHERE d.title LIKE ? OR d.uid LIKE ?
+               ORDER BY d.last_seen DESC LIMIT ?""",
+            (like, like, limit),
+        ).fetchall()
+        return [dict(uid=r[0], source=r[1], title=r[2], last_seen=r[3], files_downloaded=r[4], inspected=bool(r[5]))
+                for r in rows]
+
+    def record_download(self, uid: str, file: str, path: Path, size: int, checksum_ok: Optional[bool]) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO downloads VALUES (?,?,?,?,?,?)",
+                (uid, file, str(path), size, None if checksum_ok is None else int(checksum_ok), _now()),
+            )
+            self._conn.commit()
+
+    def downloaded(self, uid: str) -> Dict[str, str]:
+        rows = self._conn.execute("SELECT file, path FROM downloads WHERE uid=?", (uid,)).fetchall()
+        return {r[0]: r[1] for r in rows if Path(r[1]).exists()}
+
+    def record_inspection(self, uid: str, path: Path, report: Dict[str, Any]) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO inspections VALUES (?,?,?,?)",
+                (uid, str(path), json.dumps(report, default=str), _now()),
+            )
+            self._conn.commit()
+
+    def inspections(self, uid: str) -> List[Dict[str, Any]]:
+        rows = self._conn.execute("SELECT report FROM inspections WHERE uid=?", (uid,)).fetchall()
+        return [json.loads(r[0]) for r in rows]
+
+    def close(self) -> None:
+        self._conn.close()

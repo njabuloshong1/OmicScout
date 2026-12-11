@@ -1,0 +1,128 @@
+# Spatial Data Agent
+
+Describe the spatial transcriptomics data you need in plain language. The agent searches public repositories, ranks what it finds, downloads what you choose and reports what is actually inside the files.
+
+```
+sda search "human lung cancer Xenium datasets with at least 1,000 genes"
+sda download Zenodo:13207308 --analyze
+```
+
+It works from the command line or in your browser (`sda serve`), runs on Windows, macOS and Linux, and needs no API key or GPU.
+
+## What it does
+
+1. **Understands the request.** It pulls out platform, species, tissue, condition, minimum genes or cells, whether annotations or an scRNA-seq reference are required, and FFPE versus fresh frozen. Words it doesn't recognize (a new platform name, say) are kept as search keywords.
+2. **Searches several repositories at once:** NCBI GEO, Zenodo, Figshare, EMBL-EBI BioStudies (including ArrayExpress) and Dryad. For Xenium, Visium, MERSCOPE and CosMx it also points you to the vendor's data portal (10x Genomics, Vizgen, Bruker). Those portals are browsed by hand because their downloads sit behind sign-up or license pages.
+3. **Ranks and explains.** Every result comes with the reasons for its score ("+ platform Xenium", "- only 377 genes < 1,000", "? species not stated"). It merges duplicates that share a DOI and warns when a record's title disagrees with its files (for example, a "Xenium" record that contains Visium HD archives).
+4. **Downloads safely.** Before downloading it checks total size against your limit and your free disk space. It filters files by pattern, resumes interrupted downloads, verifies checksums when the repository publishes them, extracts archives safely and never downloads the same file twice.
+5. **Inspects the files.** It recognizes Xenium, Visium, Visium HD, MERSCOPE, CosMx, `.h5ad` and 10x MTX outputs, including GEO-style sample prefixes and gzipped files. It measures cells, genes (with control probes counted separately), the gene panel, transcripts and genes per cell, sparsity, raw versus normalized values, spatial coordinates and any existing cell-type annotations.
+6. **Prepares the data for analysis.** It writes `.h5ad` files (counts in `X`, coordinates in `obsm["spatial"]`, metadata and annotations in `obs`) ready for Scanpy, Squidpy or annotation tools, plus QC figures, an optional Leiden/UMAP clustering, and a Markdown + JSON report.
+7. **Remembers.** A local catalog keeps everything you have searched, downloaded and inspected.
+
+### Every fact carries its evidence
+
+| Mark | Meaning |
+|---|---|
+| ✔ verified | measured from the downloaded files |
+| ● reported | stated in the repository's structured metadata (e.g. GEO organism) |
+| ○ inferred | guessed from the title or description |
+
+Metadata never gets downgraded: once a gene count is verified from the files, later searches use the verified value and rank the dataset accordingly. A request for "at least 1,000 genes" can only be answered for sure after inspection, because most repository records never state the panel size.
+
+## Install
+
+Python 3.9 or newer.
+
+```bash
+pip install "spatial-data-agent[standard] @ git+<repository URL>"   # or, from this folder:
+pip install -e ".[standard]"
+```
+
+| Extra | Adds | Needed for |
+|---|---|---|
+| *(none)* | nothing; standard library only | searching and downloading |
+| `analysis` | numpy, pandas, scipy, h5py, pyarrow, anndata | inspecting files, `.h5ad` conversion |
+| `standard` | `analysis` + matplotlib | the above plus QC figures (recommended) |
+| `plots` | `standard` + scanpy, igraph, leidenalg | `--cluster` (PCA, Leiden, UMAP) |
+
+**Windows, no terminal:** double-click `start-windows.bat`. The first run creates a private environment, installs everything and opens the browser interface. **macOS/Linux:** run `./start-mac-linux.sh`.
+
+## Use
+
+### Browser
+
+```bash
+sda serve            # opens http://127.0.0.1:8765
+```
+
+Type a request, pick repositories, click a result to see its files and the reasons for its rank, check the size, then click **Download & analyze**. The **Inspect a local folder** tab works on any data you already have, such as files downloaded from a vendor portal.
+
+### Command line
+
+```bash
+sda search "MERSCOPE mouse brain"                       # find
+sda search "CosMx ovarian cancer" --sources geo,zenodo  # pick repositories
+sda search "Xenium" --json > results.json               # machine-readable
+sda search "annotated breast cancer Xenium" --report results.md
+
+sda show GEO:GSE250346                                  # details + file list
+sda download GEO:GSE250346 --exclude "*transcripts*" "*.tif" --max-gb 20 --analyze
+sda inspect E:/data/my_xenium_run --convert --figures --cluster
+sda run "human lung cancer Xenium with at least 1000 genes"   # search, pick, download, analyze
+sda catalog                                             # what you've collected
+```
+
+Downloads go to `~/.spatial-data-agent/data` by default. Change it with `--dest`, or move everything with `--home` / the `SDA_HOME` environment variable (for example `SDA_HOME=E:\SpatialData`).
+
+### Optional: LLM help with requests
+
+The rule-based parser handles most requests. To let a language model interpret free-form requests as well, set one of:
+
+```bash
+ANTHROPIC_API_KEY=...                         # Anthropic API
+OPENAI_API_KEY=...                            # OpenAI or any compatible API
+SDA_LLM_BASE_URL=http://localhost:11434/v1    # free local model through Ollama
+SDA_LLM_MODEL=...                             # optional model name
+```
+
+The model only interprets the request. Its answer is checked against the controlled vocabularies, and searching, downloading and analysis stay deterministic, so results are reproducible. Add `--no-llm` to switch it off.
+
+### Being polite to NCBI
+
+Set `SDA_EMAIL=you@university.edu` (NCBI asks for a contact address) and optionally `NCBI_API_KEY` for higher rate limits. The agent already throttles requests to NCBI's limits.
+
+## Supported file layouts
+
+| Platform | Files recognized |
+|---|---|
+| Xenium | `cell_feature_matrix.h5` or `cell_feature_matrix/` (MTX), `cells.parquet`/`cells.csv.gz`, `experiment.xenium` |
+| Visium | `filtered_feature_bc_matrix.h5`, `spatial/tissue_positions(_list).csv` |
+| Visium HD | `binned_outputs/square_XXXum/filtered_feature_bc_matrix.h5`, `spatial/tissue_positions.parquet` |
+| MERSCOPE | `cell_by_gene.csv`, `cell_metadata.csv` |
+| CosMx | `*exprMat_file.csv`, `*metadata_file.csv` |
+| AnnData | `*.h5ad` (uses `layers["counts"]` or `raw` when present) |
+| 10x MTX | `matrix.mtx`, `features.tsv`/`genes.tsv`, `barcodes.tsv` |
+
+Any of these may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be gzipped; gzip is detected from the file's contents, not its name. Annotation tables next to the data (`*cell_type*.csv`, `*annotation*.csv`) are picked up automatically.
+
+## Limits (read these)
+
+- Search quality depends on repository metadata, which is often thin. Treat ○ inferred values as hints until files are inspected.
+- Vendor portals are not scraped; the agent links to them.
+- Controlled-access data (dbGaP, EGA) is out of scope.
+- Very large datasets (hundreds of GB) are supported by the downloader, but inspection loads the expression matrix into memory. Use `--include` to fetch only the cell-level outputs (e.g. `"*cell_feature_matrix*" "*cells*" "*experiment.xenium"`) and skip transcripts and images.
+- Connectors were tested against recorded API responses. Zenodo was also tested live, including a real download and inspection; the other repositories have not yet been run live from this build. If a repository changes its API, that one connector fails and the others carry on.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest                 # offline tests: synthetic vendor outputs, recorded API replies, local HTTP server
+pytest -m live         # optional tests that call real repositories
+```
+
+Adding a repository means subclassing `sources.base.Source` (`search` and `list_files`) and registering it in `sources/__init__.py`. Adding a file layout means adding a pattern to `inspector.ROLES` and a reader. See `CONTRIBUTING.md`.
+
+## License
+
+MIT. See `LICENSE`.

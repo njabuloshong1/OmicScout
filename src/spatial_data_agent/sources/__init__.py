@@ -1,0 +1,27 @@
+"""Repository connectors. Add a new one by subclassing ``Source`` and listing it here."""
+from .base import Source
+from .biostudies import BioStudies
+from .dryad import Dryad
+from .figshare import Figshare
+from .geo import GEO
+from .vendors import VendorPortals
+from .zenodo import Zenodo
+
+ALL_SOURCES = {cls.name.lower(): cls for cls in (GEO, Zenodo, Figshare, BioStudies, Dryad, VendorPortals)}
+DEFAULT_SOURCES = ["geo", "zenodo", "figshare", "biostudies", "dryad", "vendor portal"]
+
+
+def get_sources(names=None):
+    names = names or DEFAULT_SOURCES
+    out = []
+    for n in names:
+        key = n.lower().strip()
+        if key in ("vendor", "vendors"):
+            key = "vendor portal"
+        if key not in ALL_SOURCES:
+            raise ValueError(f"Unknown source '{n}'. Choose from: {', '.join(ALL_SOURCES)}")
+        out.append(ALL_SOURCES[key]())
+    return out
+
+
+__all__ = ["Source", "ALL_SOURCES", "DEFAULT_SOURCES", "get_sources"]
