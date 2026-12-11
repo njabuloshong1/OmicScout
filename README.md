@@ -19,7 +19,8 @@ It works from the command line or in your browser (`sda serve`), runs on Windows
 4. **Downloads safely.** Before downloading it checks total size against your limit and your free disk space. It filters files by pattern, resumes interrupted downloads, verifies checksums when the repository publishes them, extracts archives safely and never downloads the same file twice.
 5. **Inspects the files.** It recognizes Xenium, Visium, Visium HD, MERSCOPE, CosMx, `.h5ad` and 10x MTX outputs, including GEO-style sample prefixes and gzipped files. It measures cells, genes (with control probes counted separately), the gene panel, transcripts and genes per cell, sparsity, raw versus normalized values, spatial coordinates and any existing cell-type annotations.
 6. **Prepares the data for analysis.** It writes `.h5ad` files (counts in `X`, coordinates in `obsm["spatial"]`, metadata and annotations in `obs`) ready for Scanpy, Squidpy or annotation tools, plus QC figures, an optional Leiden/UMAP clustering, and a Markdown + JSON report.
-7. **Remembers.** A local catalog keeps everything you have searched, downloaded and inspected.
+7. **Shows the tissue.** The browser's **View tissue** tab draws cells at their measured positions, colored by total counts, any gene, the labels that came with the dataset (shown as the authors' labels, not ground truth) or k-means clusters (clearly marked as clusters, not cell types). Scroll to zoom, drag to pan, click legend entries to hide groups. Large datasets show a fixed random sample of 60,000 cells. Single-cell data without coordinates is drawn by expression similarity (PCA) and labeled as such.
+8. **Remembers.** A local catalog keeps everything you have searched, downloaded and inspected.
 
 ### 10x Genomics datasets
 

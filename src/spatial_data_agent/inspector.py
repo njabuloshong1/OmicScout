@@ -101,8 +101,8 @@ def discover(root: Path) -> List[Sample]:
     groups: Dict[Tuple[Path, str], Sample] = {}
     tables: List[Path] = []
     for p in paths:
-        if p.name.endswith((".part", ".bad")) or "_sda_cache" in p.parts:
-            continue
+        if p.name.endswith((".part", ".bad")) or "_sda_cache" in p.parts or "sda_report" in p.parts:
+            continue  # partial downloads, caches and the agent's own converted copies
         name = p.name.lower()
         matched = False
         for role, pattern in ROLES:

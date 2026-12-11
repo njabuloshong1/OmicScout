@@ -74,6 +74,7 @@
   <button class="on" data-tab="find">Find data</button>
   <button data-tab="papers">Papers</button>
   <button data-tab="local">Inspect a local folder</button>
+  <button data-tab="view">View tissue</button>
   <button data-tab="catalog">My catalog</button>
 </nav>
 <main>
@@ -120,6 +121,25 @@
     <div id="lout"></div>
   </section>
 
+  <section id="tab-view" class="hidden">
+    <p class="meta">Look at any downloaded or local dataset: cells at their measured positions, colored by counts, a gene,
+      the authors' own labels, or clusters. Large datasets show a representative random sample of cells.</p>
+    <div class="row"><input id="vpath" style="flex:1;min-width:300px" placeholder="Folder path, e.g. E:\xenium_lung_prime5k">
+      <button class="primary" id="vload" style="padding:8px 16px">Load</button></div>
+    <div class="row hidden" id="vctl">
+      <select id="vsample"></select>
+      <select id="vcolor"></select>
+      <input id="vgene" list="vgenes" placeholder="gene, e.g. EPCAM" style="width:160px" class="hidden">
+      <datalist id="vgenes"></datalist>
+      <button class="ghost" id="vreset" title="Or double-click the map">Reset zoom</button>
+    </div>
+    <div id="vstatus"></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start">
+      <canvas id="vcanvas" style="width:100%;height:640px;background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:grab;display:none"></canvas>
+      <div id="vlegend" style="font-size:13px;max-height:640px;overflow:auto"></div>
+    </div>
+  </section>
+
   <section id="tab-catalog" class="hidden">
     <div class="row"><input id="cq" placeholder="Filter by title or id"><button class="ghost" id="cgo">Refresh</button></div>
     <div id="cout"></div>
@@ -141,7 +161,7 @@ $("#sources").innerHTML = SOURCES.map(([k,l]) => `<label><input type="checkbox" 
   `<label title="Uses an LLM to read your request if an API key is set"><input type="checkbox" id="llm" checked> LLM assist (if configured)</label>`;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["find","papers","local","catalog"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["find","papers","local","view","catalog"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "catalog") loadCatalog();
 });
 $("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") search(); };
@@ -229,7 +249,8 @@ async function show(uid) {
 }
 
 function renderInspection(r) {
-  return (r.samples||[]).map(s => `<h3>${esc(s.sample)} <span class="tag verified">verified</span></h3>
+  return (r.samples||[]).map((s, k) => `<h3>${esc(s.sample)} <span class="tag verified">verified</span>
+    <button class="ghost viewb" data-path="${esc(r.path)}" data-i="${k}" style="margin-left:8px;font-size:13px">View tissue</button></h3>
     <table><tr><th>Platform</th><td>${esc(s.platform)}</td></tr><tr><th>Cells</th><td>${s.n_cells.toLocaleString()}</td></tr>
     <tr><th>Genes</th><td>${s.n_genes.toLocaleString()} (+${s.n_control_probes} controls)</td></tr><tr><th>Expression</th><td>${esc(s.expression)}</td></tr>
     <tr><th>Median transcripts / cell</th><td>${s.median_counts_per_cell.toFixed(1)}</td></tr><tr><th>Median genes / cell</th><td>${s.median_genes_per_cell.toFixed(1)}</td></tr>
@@ -324,6 +345,128 @@ async function loadCatalog() {
     ps.map(p => `<tr><td>${esc(p.title)}<br><span class="meta">${esc(p.key)}</span></td><td>${p.year||""}</td><td>${p.pdf ? `<a href="/file?path=${encodeURIComponent(p.pdf)}" target="_blank">open</a>` : ""}</td></tr>`).join("") + `</table>`;
 }
 $("#cgo").onclick = loadCatalog;
+// ---------------------------------------------------------------- tissue viewer
+const PAL = ["#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#17becf","#bcbd22","#7f7f7f",
+  "#aec7e8","#ffbb78","#98df8a","#ff9896","#c5b0d5","#c49c94","#f7b6d2","#9edae5","#dbdb8d","#393b79"];
+const VIR = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+function viridis(t) { t = Math.max(0, Math.min(1, t)) * 4; const i = Math.min(3, Math.floor(t)), f = t - i, a = VIR[i], b = VIR[i+1];
+  return `rgb(${a[0]+(b[0]-a[0])*f|0},${a[1]+(b[1]-a[1])*f|0},${a[2]+(b[2]-a[2])*f|0})`; }
+const V = {data: null, zoom: 1, ox: 0, oy: 0, hidden: new Set(), path: "", i: 0};
+
+document.addEventListener("click", e => {
+  const b = e.target.closest(".viewb"); if (!b) return;
+  document.querySelector('nav button[data-tab="view"]').click();
+  $("#vpath").value = b.dataset.path; loadView(+b.dataset.i);
+});
+$("#vload").onclick = () => loadView(0);
+$("#vpath").onkeydown = e => { if (e.key === "Enter") loadView(0); };
+
+async function loadView(index) {
+  const path = $("#vpath").value.trim(); if (!path) return;
+  $("#vstatus").innerHTML = `<p><span class="spinner"></span> Reading the folder…</p>`;
+  try {
+    const samples = await api(`/api/view/samples?path=${encodeURIComponent(path)}`);
+    if (!samples.length) { $("#vstatus").innerHTML = `<div class="warn">No recognizable dataset in this folder.</div>`; return; }
+    $("#vsample").innerHTML = samples.map(s => `<option value="${s.index}">${esc(s.label)} (${esc(s.platform)})</option>`).join("");
+    $("#vsample").value = index; V.path = path;
+    await loadSample(index);
+  } catch (e) { $("#vstatus").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+$("#vsample").onchange = () => loadSample(+$("#vsample").value);
+
+async function loadSample(i) {
+  V.i = i;
+  $("#vstatus").innerHTML = `<p><span class="spinner"></span> Loading the dataset (large runs take a few seconds)…</p>`;
+  const s = await api(`/api/view/summary?path=${encodeURIComponent(V.path)}&i=${i}`);
+  $("#vcolor").innerHTML = `<option value="counts">Total counts per cell</option><option value="gene">A gene…</option>` +
+    s.label_columns.map(c => `<option value="label:${esc(c)}">Authors' labels: ${esc(c)}</option>`).join("") +
+    `<option value="cluster">Clusters (not cell types)</option>`;
+  $("#vgenes").innerHTML = [...new Set([...s.top_genes, ...s.genes])].map(g => `<option value="${esc(g)}">`).join("");
+  $("#vgene").value = s.top_genes[0] || "";
+  $("#vctl").classList.remove("hidden");
+  V.summary = s;
+  if (s.label_columns.length) $("#vcolor").value = "label:" + s.label_columns[0];
+  await drawColor();
+}
+$("#vcolor").onchange = drawColor;
+$("#vgene").onchange = drawColor;
+$("#vreset").onclick = () => { V.zoom = 1; V.ox = 0; V.oy = 0; render(); };
+
+async function drawColor() {
+  const sel = $("#vcolor").value;
+  $("#vgene").classList.toggle("hidden", sel !== "gene");
+  const color = sel === "gene" ? "gene:" + $("#vgene").value.trim() : sel;
+  if (sel === "gene" && !$("#vgene").value.trim()) return;
+  $("#vstatus").innerHTML = `<p><span class="spinner"></span> ${sel === "cluster" ? "Clustering…" : "Coloring…"}</p>`;
+  try {
+    V.data = await api(`/api/view/data?path=${encodeURIComponent(V.path)}&i=${V.i}&color=${encodeURIComponent(color)}`);
+    V.hidden = new Set();
+    const s = V.summary, d = V.data;
+    $("#vstatus").innerHTML = `<div class="understood"><b>${esc(s.label)}</b> · ${esc(s.platform)} · ${s.n_cells.toLocaleString()} cells` +
+      (d.n_shown < d.n_total ? ` (showing a random ${d.n_shown.toLocaleString()})` : "") + ` · ${s.n_genes.toLocaleString()} genes` +
+      `<div class="meta">${esc(d.title)}. ${esc(d.note)}${d.detected != null ? ` Detected in ${d.detected.toLocaleString()} of ${d.n_shown.toLocaleString()} cells shown.` : ""}</div></div>`;
+    $("#vcanvas").style.display = "block";
+    legend(); render();
+  } catch (e) { $("#vstatus").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+
+function legend() {
+  const d = V.data;
+  if (d.kind === "categorical") {
+    $("#vlegend").innerHTML = `<div class="meta" style="margin-bottom:6px">Click to show or hide</div>` + d.categories.map((c, k) =>
+      `<div class="lg" data-k="${k}" style="cursor:pointer;display:flex;gap:6px;align-items:center;padding:2px 0;opacity:${V.hidden.has(k) ? .35 : 1}">
+        <span style="width:12px;height:12px;border-radius:3px;background:${PAL[k % PAL.length]};flex:none"></span>
+        <span style="flex:1">${esc(c)}</span><span class="meta">${d.category_counts[k].toLocaleString()}</span></div>`).join("");
+    $("#vlegend").querySelectorAll(".lg").forEach(el => el.onclick = () => {
+      const k = +el.dataset.k; V.hidden.has(k) ? V.hidden.delete(k) : V.hidden.add(k); legend(); render(); });
+  } else {
+    const vals = d.values, mx = Math.max(...vals.slice(0, 200000)) || 1;
+    $("#vlegend").innerHTML = `<div class="meta">${esc(d.title)}</div>
+      <div style="height:12px;border-radius:3px;margin:6px 0;background:linear-gradient(90deg,${[0,.25,.5,.75,1].map(viridis).join(",")})"></div>
+      <div class="meta" style="display:flex;justify-content:space-between"><span>0</span><span>${mx.toFixed(2)}</span></div>`;
+  }
+}
+
+function render() {
+  const cv = $("#vcanvas"), d = V.data; if (!d) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const xs = d.x, ys = d.y, n = xs.length;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let k = 0; k < n; k++) { if (xs[k] < x0) x0 = xs[k]; if (xs[k] > x1) x1 = xs[k]; if (ys[k] < y0) y0 = ys[k]; if (ys[k] > y1) y1 = ys[k]; }
+  const pad = 16, sc = Math.min((W - 2 * pad) / ((x1 - x0) || 1), (H - 2 * pad) / ((y1 - y0) || 1)) * V.zoom;
+  const cx = (W - (x1 - x0) * sc) / 2 + V.ox, cy = (H - (y1 - y0) * sc) / 2 + V.oy;
+  const flip = d.space === "pca";  // tissue keeps image orientation (y down); PCA uses y up
+  V.tf = {x0, y0, y1, sc, cx, cy, flip};
+  const r = Math.max(0.6, Math.min(4, Math.sqrt(W * H / n) * 0.35 * Math.sqrt(V.zoom)));
+  let order = [...Array(n).keys()], mx = 1;
+  if (d.kind === "continuous") { mx = 0; for (const v of d.values) if (v > mx) mx = v; mx = mx || 1; order.sort((a, b) => d.values[a] - d.values[b]); }
+  for (const k of order) {
+    let col;
+    if (d.kind === "categorical") { const c = d.codes[k]; col = V.hidden.has(c) ? null : PAL[c % PAL.length]; }
+    else col = d.values[k] > 0 ? viridis(d.values[k] / mx) : "rgba(150,150,150,0.25)";
+    if (!col) continue;
+    ctx.fillStyle = col;
+    const px = cx + (xs[k] - x0) * sc, py = flip ? cy + (y1 - ys[k]) * sc : cy + (ys[k] - y0) * sc;
+    if (px < -5 || py < -5 || px > W + 5 || py > H + 5) continue;
+    ctx.fillRect(px - r / 2, py - r / 2, r, r);
+  }
+  ctx.fillStyle = "rgba(120,120,120,.9)"; ctx.font = "12px system-ui";
+  ctx.fillText(d.space === "pca" ? "PCA (expression similarity, not tissue position)" : "tissue coordinates", 10, H - 10);
+}
+
+(() => {
+  const cv = $("#vcanvas"); let drag = null;
+  cv.addEventListener("wheel", e => { e.preventDefault(); const f = e.deltaY < 0 ? 1.25 : 0.8, rect = cv.getBoundingClientRect();
+    const mx = e.clientX - rect.left - cv.clientWidth / 2 - V.ox, my = e.clientY - rect.top - cv.clientHeight / 2 - V.oy;
+    V.zoom = Math.max(0.5, Math.min(200, V.zoom * f)); V.ox -= mx * (f - 1); V.oy -= my * (f - 1); render(); }, {passive: false});
+  cv.addEventListener("mousedown", e => { drag = [e.clientX, e.clientY]; cv.style.cursor = "grabbing"; });
+  window.addEventListener("mouseup", () => { drag = null; cv.style.cursor = "grab"; });
+  window.addEventListener("mousemove", e => { if (!drag) return; V.ox += e.clientX - drag[0]; V.oy += e.clientY - drag[1]; drag = [e.clientX, e.clientY]; render(); });
+  cv.addEventListener("dblclick", () => { V.zoom = 1; V.ox = 0; V.oy = 0; render(); });
+  window.addEventListener("resize", render);
+})();
 </script>
 </body>
 </html>

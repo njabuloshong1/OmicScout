@@ -53,8 +53,10 @@ def _job(fn, *args, **kwargs) -> str:
 
 class App:
     def __init__(self, home: Optional[Path] = None):
+        from ..viewer import ViewCache
         self.catalog = Catalog(home)
         self.lock = threading.Lock()
+        self.views = ViewCache()
 
     def search(self, params: Dict[str, str]) -> Dict[str, Any]:
         sources = [s for s in params.get("sources", "").split(",") if s] or None
@@ -187,6 +189,15 @@ def make_handler(app: App):
                     return self._json(app.search(q))
                 if url.path == "/api/dataset":
                     return self._json(app.dataset(q["id"]))
+                if url.path == "/api/view/samples":
+                    samples = app.views.samples(q["path"])
+                    return self._json([{"index": i, "label": x.label, "platform": x.platform}
+                                       for i, x in enumerate(samples)])
+                if url.path == "/api/view/summary":
+                    return self._json(app.views.get(q["path"], int(q.get("i", 0))).summary())
+                if url.path == "/api/view/data":
+                    view = app.views.get(q["path"], int(q.get("i", 0)))
+                    return self._json(view.payload(q.get("color", "counts")))
                 if url.path == "/api/papers":
                     return self._json(app.papers(q))
                 if url.path == "/api/paper/datasets":
@@ -216,7 +227,7 @@ def make_handler(app: App):
                     return self._send(200, p.read_bytes(), ctype)
                 self._json({"error": "not found"}, 404)
             except KeyError as exc:
-                self._json({"error": f"unknown id {exc}"}, 404)
+                self._json({"error": str(exc.args[0]) if exc.args else "not found"}, 404)
             except Exception as exc:
                 self._json({"error": str(exc)}, 500)
 
