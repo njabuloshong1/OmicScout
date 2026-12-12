@@ -35,13 +35,24 @@ jobs:
           pip install ".[desktop]" pyinstaller
       - name: Build
         run: pyinstaller packaging/omicscout.spec --noconfirm
-      - name: Smoke test (Windows)
+      - name: Smoke test, zip and installer (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $p = Start-Process dist\OmicScout\OmicScout.exe -ArgumentList "--smoke-test" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "smoke test failed" }
           Compress-Archive -Path dist\OmicScout -DestinationPath ${{ matrix.asset }}
+          $version = (python -c "import omicscout; print(omicscout.__version__)").Trim()
+          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { choco install innosetup --no-progress -y; $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$version" packaging\omicscout.iss
+          if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
+          Copy-Item "dist\OmicScout-Setup-$version.exe" "OmicScout-Setup.exe"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: OmicScout-Setup.exe
+          path: OmicScout-Setup.exe
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -55,4 +66,7 @@ jobs:
         if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.asset }}
+          files: |
+            ${{ matrix.asset }}
+            OmicScout-Setup.exe
+          fail_on_unmatched_files: false

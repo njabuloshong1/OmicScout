@@ -6,7 +6,12 @@ Runs on Windows, macOS and Linux, as a desktop app or from the command line. No 
 
 ## Install
 
-**Desktop app (no Python needed):** download `OmicScout-windows-x64.zip` or `OmicScout-macos-arm64.zip` from the **Releases** page, unzip it and open `OmicScout.exe` (`OmicScout.app` on a Mac). The app is not code-signed yet, so Windows may say "Windows protected your PC": click **More info → Run anyway** (macOS: right-click the app → **Open**). Closing the window stops OmicScout.
+**Desktop app (no Python needed):** from the **Releases** page, download
+
+- **Windows:** `OmicScout-Setup.exe`, run it, and open OmicScout from the Start menu or Desktop. It installs for your user account only (no administrator rights needed) and can be removed in *Settings → Apps*. Prefer no installer? `OmicScout-windows-x64.zip` runs straight from the unzipped folder.
+- **macOS (Apple silicon):** `OmicScout-macos-arm64.zip`, unzip it and open `OmicScout.app`.
+
+The app is not code-signed yet, so Windows may say "Windows protected your PC": click **More info → Run anyway** (macOS: right-click the app → **Open**). Closing the window stops OmicScout.
 
 **With pip (app and command line), Python 3.10 or newer:**
 
@@ -125,7 +130,7 @@ pytest              # offline tests: synthetic vendor outputs, recorded API repl
 pytest -m live      # optional tests against the real services
 ```
 
-GitHub Actions runs the tests on Windows, macOS and Linux for every push, and builds the desktop apps (`packaging/omicscout.spec`, PyInstaller) for every push and every published release; release builds are attached to the release. To build locally: `pip install ".[desktop]" pyinstaller`, then `pyinstaller packaging/omicscout.spec --noconfirm`. `OmicScout --smoke-test [folder]` checks a build without opening a window. See `CONTRIBUTING.md` for adding a repository or a file layout.
+GitHub Actions runs the tests on Windows, macOS and Linux for every push, and builds the desktop apps (`packaging/omicscout.spec`, PyInstaller) and the Windows installer (`packaging/omicscout.iss`, Inno Setup) for every push and every published release; release builds are attached to the release. To build locally: `pip install ".[desktop]" pyinstaller`, then `pyinstaller packaging/omicscout.spec --noconfirm`. `OmicScout --smoke-test [folder]` checks a build without opening a window. See `CONTRIBUTING.md` for adding a repository or a file layout.
 
 ## License
 
