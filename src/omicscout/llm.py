@@ -156,7 +156,32 @@ def enabled() -> bool:
     return bool(s["api_key"]) or not PROVIDERS[s["provider"]]["needs_key"]
 
 
+def _friendly(exc: Exception, s: Dict[str, Any]) -> RuntimeError:
+    """Turn network and HTTP failures into a message that says what to do."""
+    status = getattr(exc, "status", None)
+    label = PROVIDERS.get(s["provider"], {}).get("label", s["provider"])
+    if status is None:
+        if s["provider"] == "ollama":
+            return RuntimeError("Ollama isn't running on this computer. Install it from ollama.com (or start it if it is "
+                                f"installed), then run 'ollama pull {s['model'] or 'llama3.1:8b'}' once in a terminal.")
+        return RuntimeError(f"Could not reach {label} at {s['base_url']}. Check your internet connection and the address.")
+    if status in (401, 403):
+        return RuntimeError(f"{label} rejected the API key. Check that it was copied completely, or create a new one.")
+    if status == 404:
+        return RuntimeError(f"{label} doesn't know the model '{s['model']}'. Click 'List available models' and pick one.")
+    if status == 429:
+        return RuntimeError(f"{label} says you've hit its rate or free-tier limit. Wait a little, or try another provider.")
+    return RuntimeError(f"{label} returned an error ({status}): {exc}")
+
+
 def call(prompt: str, max_tokens: int = 900, timeout: float = 120) -> str:
+    try:
+        return _call(prompt, max_tokens, timeout)
+    except http.HttpError as exc:
+        raise _friendly(exc, settings()) from exc
+
+
+def _call(prompt: str, max_tokens: int, timeout: float) -> str:
     s = settings()
     if not enabled():
         raise RuntimeError("No AI model is set up. Choose one in Settings (free options are available).")
@@ -164,7 +189,7 @@ def call(prompt: str, max_tokens: int = 900, timeout: float = 120) -> str:
         data = http.post_json(
             f"{s['base_url']}/messages",
             {"model": s["model"], "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]},
-            headers={"x-api-key": s["api_key"], "anthropic-version": "2023-06-01"}, timeout=timeout)
+            headers={"x-api-key": s["api_key"], "anthropic-version": "2023-06-01"}, timeout=timeout, retries=2)
         return "".join(b.get("text", "") for b in data.get("content", []))
     headers = {"Authorization": "Bearer " + s["api_key"]} if s["api_key"] else {}
     if s["provider"] == "openrouter":
@@ -172,7 +197,7 @@ def call(prompt: str, max_tokens: int = 900, timeout: float = 120) -> str:
     data = http.post_json(
         f"{s['base_url']}/chat/completions",
         {"model": s["model"], "messages": [{"role": "user", "content": prompt}], "temperature": 0},
-        headers=headers, timeout=timeout)
+        headers=headers, timeout=timeout, retries=2)
     return data["choices"][0]["message"]["content"]
 
 
@@ -184,7 +209,10 @@ def list_models() -> List[str]:
         headers = {"x-api-key": s["api_key"], "anthropic-version": "2023-06-01"}
     elif s["api_key"]:
         headers = {"Authorization": "Bearer " + s["api_key"]}
-    data = http.get_json(f"{s['base_url']}/models", headers=headers, timeout=30)
+    try:
+        data = http.get_json(f"{s['base_url']}/models", headers=headers, timeout=30, retries=1)
+    except http.HttpError as exc:
+        raise _friendly(exc, s) from exc
     names = [m.get("id", "") for m in data.get("data", []) if m.get("id")]
     if s["provider"] == "openrouter":
         names.sort(key=lambda n: (not n.endswith(":free"), n))

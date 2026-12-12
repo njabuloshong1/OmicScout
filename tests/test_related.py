@@ -158,3 +158,27 @@ def test_settings_api_and_cross_site_block(tmp_path, monkeypatch):
         assert kp["method"] == "extractive"
     finally:
         httpd.shutdown()
+
+
+def test_llm_errors_say_what_to_do(tmp_path, monkeypatch):
+    monkeypatch.delenv("OMICSCOUT_LLM_PROVIDER", raising=False)
+    llm.set_home(tmp_path)
+
+    def refused(url, **kw):
+        raise http.HttpError(url, None, "Network error: connection refused")
+
+    monkeypatch.setattr(http, "get_json", refused)
+    monkeypatch.setattr(http, "post_json", lambda url, payload, **kw: refused(url))
+    llm.save_settings("ollama")
+    with pytest.raises(RuntimeError, match="Ollama isn't running"):
+        llm.list_models()
+    with pytest.raises(RuntimeError, match="Ollama isn't running"):
+        llm.test()
+
+    def unauthorized(url, payload=None, **kw):
+        raise http.HttpError(url, 401, "HTTP error")
+
+    monkeypatch.setattr(http, "post_json", unauthorized)
+    llm.save_settings("groq", api_key="gsk_wrong_key_123")
+    with pytest.raises(RuntimeError, match="rejected the API key"):
+        llm.test()
