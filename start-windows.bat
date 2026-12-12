@@ -11,7 +11,8 @@ if not exist ".venv\Scripts\python.exe" (
   REM The separate window is optional: if it cannot be installed, OmicScout opens in the browser.
   ".venv\Scripts\python.exe" -m pip install "pywebview>=5" || echo Window support not installed; using the browser instead.
 )
-if not exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\OmicScout.lnk" call :shortcuts
-echo Adding OmicScout to your Desktop and Start menu...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0packaging\create-shortcuts.ps1"
-exit /b 0
+if not exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\OmicScout.lnk" (
+  echo Adding OmicScout to your Desktop and Start menu...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0packaging\create-shortcuts.ps1"
+)
+start "" ".venv\Scripts\pythonw.exe" -m omicscout.desktop
