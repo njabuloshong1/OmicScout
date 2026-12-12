@@ -102,6 +102,18 @@ class App:
         self.catalog.save_paper(p)
         return {"pdf": str(path) if path else None, "log": log}
 
+    def storage_info(self) -> Dict[str, Any]:
+        from .. import storage
+        from ..config import env
+        c = self.catalog
+        return {
+            "data_dir": str(c.data_dir), "papers_dir": str(c.papers_dir),
+            "data_default": str(c.home / "data"), "papers_default": str(c.home / "papers"),
+            "data_locked": bool(env("DATA_DIR")), "papers_locked": bool(env("PAPERS_DIR")),
+            "data_free_gb": storage.free_gb(c.data_dir), "papers_free_gb": storage.free_gb(c.papers_dir),
+            "home": str(c.home), "ollama": storage.ollama_models_dir(),
+        }
+
     def _paper(self, key: str):
         from .. import papers as P
         p = self.catalog.get_paper(key) or P.lookup_any(key)
@@ -249,6 +261,8 @@ def make_handler(app: App):
                 if url.path == "/api/llm/settings":
                     from .. import llm
                     return self._json(llm.public_settings())
+                if url.path == "/api/storage":
+                    return self._json(app.storage_info())
                 if url.path == "/api/llm/ollama":
                     from .. import llm
                     return self._json(llm.ollama_status())
@@ -305,6 +319,16 @@ def make_handler(app: App):
                     from .. import llm
                     return self._json(llm.save_settings(body.get("provider", "none"), body.get("model", ""),
                                                         body.get("api_key"), body.get("base_url", "")))
+                if url.path == "/api/storage":
+                    from .. import storage
+                    storage.save(app.catalog.home, body.get("data_dir", ""), body.get("papers_dir", ""))
+                    return self._json(app.storage_info())
+                if url.path == "/api/storage/ollama":
+                    from .. import storage
+                    return self._json(storage.set_ollama_models_dir(body.get("path", "")))
+                if url.path == "/api/llm/ollama/restart":
+                    from .. import storage
+                    return self._json(storage.restart_ollama())
                 if url.path == "/api/llm/ollama/pull":
                     from .. import llm
                     return self._json(llm.ollama_pull(body.get("model", "")))

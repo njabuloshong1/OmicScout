@@ -182,3 +182,33 @@ def test_llm_errors_say_what_to_do(tmp_path, monkeypatch):
     llm.save_settings("groq", api_key="gsk_wrong_key_123")
     with pytest.raises(RuntimeError, match="rejected the API key"):
         llm.test()
+
+
+def test_storage_folders(tmp_path, monkeypatch):
+    from omicscout import storage
+    from omicscout.catalog import Catalog
+    monkeypatch.delenv("OMICSCOUT_DATA_DIR", raising=False)
+    monkeypatch.delenv("OMICSCOUT_PAPERS_DIR", raising=False)
+    home = tmp_path / "home"
+    cat = Catalog(home)
+    assert cat.data_dir == home / "data"
+    llm.set_home(home)
+    llm.save_settings("groq", api_key="gsk_keepme_12345")
+    storage.save(home, str(tmp_path / "E" / "omics data"), "")
+    assert cat.data_dir == (tmp_path / "E" / "omics data").resolve() and cat.papers_dir == home / "papers"
+    assert llm.settings()["api_key"] == "gsk_keepme_12345"  # other settings survive
+    llm.save_settings("groq", model="other")
+    assert cat.data_dir == (tmp_path / "E" / "omics data").resolve()  # and the folders survive AI changes
+    storage.save(home)
+    assert cat.data_dir == home / "data"
+    blocker = tmp_path / "file.txt"
+    blocker.write_text("x")
+    with pytest.raises(ValueError):
+        storage.save(home, str(blocker / "sub"))
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows registry")
+def test_ollama_models_dir_reads_windows_setting():
+    from omicscout import storage
+    o = storage.ollama_models_dir()
+    assert o["can_change"] and o["path"]

@@ -69,7 +69,7 @@ omicscout llm --provider groq --key -                           # set up a free 
 omicscout summarize 10.1038/s41467-023-43458-x                  # AI summary
 ```
 
-Run `omicscout <command> --help` for every option. Downloads go to `~/.omicscout/data`; change that with `--dest`, or move everything with `--home` or the `OMICSCOUT_HOME` environment variable.
+Run `omicscout <command> --help` for every option. Downloads go to `~/.omicscout/data` and PDFs to `~/.omicscout/papers` unless you choose other folders, for example on an external drive: in the app under **Settings → Where files are saved**, or with `omicscout folders --data E:/omics/data --papers E:/omics/papers`. `--dest` overrides it for one download, and `--home` or `OMICSCOUT_HOME` moves everything, catalog included.
 
 ## What it searches
 
@@ -130,7 +130,7 @@ OmicScout never needs AI. An AI model adds paper summaries and helps read unusua
 | Provider | Cost | What you need |
 |---|---|---|
 | Groq, Google Gemini, OpenRouter | free tiers | a free API key from the provider (OpenRouter: models ending in `:free`). Groq is the easiest start. |
-| Ollama | free | the free [Ollama](https://ollama.com/download) program installed; Settings detects it and downloads a model for you (2 to 5 GB), no terminal needed. Runs on your own computer, nothing leaves it |
+| Ollama | free | the free [Ollama](https://ollama.com/download) program installed; Settings detects it and downloads a model for you (2 to 5 GB), no terminal needed. Runs on your own computer, nothing leaves it. On Windows, Settings can also move Ollama's models to another drive |
 | OpenAI, Anthropic | paid | your own API key; usage is billed to your account |
 | Other | depends | any OpenAI-compatible server: its address, model and key |
 

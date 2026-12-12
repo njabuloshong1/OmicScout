@@ -375,6 +375,33 @@ def cmd_summarize(args) -> int:
     return 0
 
 
+def cmd_folders(args) -> int:
+    from . import storage
+    cat = _catalog(args)
+    if args.data is not None or args.papers is not None or args.reset:
+        current = storage.read_all(cat.home).get("storage") or {}
+        data = "" if args.reset else (args.data if args.data is not None else current.get("data_dir", ""))
+        papers = "" if args.reset else (args.papers if args.papers is not None else current.get("papers_dir", ""))
+        try:
+            storage.save(cat.home, data, papers)
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+    if args.ollama:
+        try:
+            storage.set_ollama_models_dir(args.ollama)
+            print("Ollama will save models there after it restarts. Quit Ollama and open it again.")
+        except (RuntimeError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+    o = storage.ollama_models_dir()
+    print(f"Datasets:      {cat.data_dir}  ({storage.free_gb(cat.data_dir)} GB free)")
+    print(f"Papers:        {cat.papers_dir}  ({storage.free_gb(cat.papers_dir)} GB free)")
+    print(f"Catalog:       {cat.home}")
+    print(f"Ollama models: {o['path']}" + ("  (default)" if o["is_default"] else ""))
+    return 0
+
+
 def cmd_llm(args) -> int:
     from . import llm
     if args.provider:
@@ -563,6 +590,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("id", help="DOI, PMID or paper key")
     sp.add_argument("--abstract-only", action="store_true", help="don't read the open-access full text")
     sp.set_defaults(func=cmd_summarize)
+
+    sp = sub.add_parser("folders", help="show or change where datasets, papers and Ollama models are saved")
+    sp.add_argument("--data", help="folder for downloaded datasets (empty string = default)")
+    sp.add_argument("--papers", help="folder for paper PDFs (empty string = default)")
+    sp.add_argument("--ollama", help="folder for Ollama's AI models (Windows; restart Ollama afterwards)")
+    sp.add_argument("--reset", action="store_true", help="go back to the default folders for datasets and papers")
+    sp.set_defaults(func=cmd_folders)
 
     sp = sub.add_parser("llm", help="choose an AI model: free (Ollama, Groq, Gemini, OpenRouter) or paid")
     sp.add_argument("--provider", help="ollama, groq, gemini, openrouter, openai, anthropic, custom or none")

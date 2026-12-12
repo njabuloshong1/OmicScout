@@ -148,6 +148,15 @@
   </section>
 
   <section id="tab-settings" class="hidden set">
+    <h2 style="font-size:17px;margin:0 0 4px">Where files are saved</h2>
+    <p class="meta" style="max-width:760px">Pick any folder, for example on an external drive. Files already downloaded stay where they are and remain in your catalog.</p>
+    <label class="blk" for="sdata">Datasets</label><input id="sdata" style="min-width:460px"> <button class="ghost brw" data-for="sdata">Browse…</button>
+    <div class="meta" id="sdatanote"></div>
+    <label class="blk" for="spapers">Papers (PDFs)</label><input id="spapers" style="min-width:460px"> <button class="ghost brw" data-for="spapers">Browse…</button>
+    <div class="meta" id="spapersnote"></div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="sstore" style="padding:8px 16px">Save folders</button><button class="ghost" id="sstoredef">Use defaults</button></div>
+    <div id="sstorestatus"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h2 style="font-size:17px;margin:0 0 4px">AI model (optional)</h2>
     <p class="meta" style="max-width:760px">Used for <b>AI summaries</b> of papers and to read unusual search requests. Everything else, including
       <b>Key points</b> (the authors' own sentences picked by rules), works without it. Free choices need no payment; paid choices need your own API key and are billed by that provider.</p>
@@ -646,7 +655,32 @@ function relSelect(id) {
 }
 
 // ---------------------------------------------------------------- settings
+let STORE = null;
+function storeNotes() {
+  const s = STORE;
+  $("#sdatanote").textContent = (s.data_locked ? "Set by OMICSCOUT_DATA_DIR. " : "") + (s.data_free_gb != null ? `${s.data_free_gb} GB free here.` : "") + (s.data_dir === s.data_default ? " (default)" : "");
+  $("#spapersnote").textContent = (s.papers_locked ? "Set by OMICSCOUT_PAPERS_DIR. " : "") + (s.papers_free_gb != null ? `${s.papers_free_gb} GB free here.` : "") + (s.papers_dir === s.papers_default ? " (default)" : "");
+}
+async function loadStorage() {
+  STORE = await api("/api/storage");
+  $("#sdata").value = STORE.data_dir; $("#spapers").value = STORE.papers_dir; storeNotes();
+  const native = window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder;
+  document.querySelectorAll(".brw").forEach(b => { b.classList.toggle("hidden", !native);
+    b.onclick = async () => { const f = await window.pywebview.api.pick_folder($("#" + b.dataset.for).value); if (f) $("#" + b.dataset.for).value = f; }; });
+}
+async function saveStorage(defaults) {
+  try {
+    const body = defaults ? {data_dir: "", papers_dir: ""} : {
+      data_dir: $("#sdata").value.trim() === STORE.data_default ? "" : $("#sdata").value.trim(),
+      papers_dir: $("#spapers").value.trim() === STORE.papers_default ? "" : $("#spapers").value.trim()};
+    STORE = await api("/api/storage", body);
+    $("#sdata").value = STORE.data_dir; $("#spapers").value = STORE.papers_dir; storeNotes();
+    $("#sstorestatus").innerHTML = `<p style="color:var(--ok)">Saved. New datasets go to ${esc(STORE.data_dir)}; new papers to ${esc(STORE.papers_dir)}.</p>`;
+  } catch (e) { $("#sstorestatus").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+$("#sstore").onclick = () => saveStorage(false); $("#sstoredef").onclick = () => saveStorage(true);
 async function loadSettings() {
+  await loadStorage().catch(e => $("#sstorestatus").innerHTML = `<div class="warn">${esc(e.message)}</div>`);
   const info = await llmInfo(true), s = info.settings, P = info.providers;
   const group = (tier, label) => `<optgroup label="${label}">` + Object.entries(P).filter(([,p]) => p.tier === tier)
     .map(([k,p]) => `<option value="${k}">${esc(p.label)}</option>`).join("") + `</optgroup>`;
@@ -693,16 +727,39 @@ async function ollamaCheck() {
     else $("#oretry").onclick = () => startPull(pull.model);
     return;
   }
+  const loc = STORE && STORE.ollama ? STORE.ollama : null;
+  const locHtml = loc ? `<div class="src" style="margin-top:10px">Models are saved in <b>${esc(loc.path)}</b>${loc.free_gb != null ? ` (${loc.free_gb} GB free)` : ""}.
+    ${loc.can_change ? `<a href="#" id="omove">Change</a>` : `To use another folder, set OLLAMA_MODELS and restart Ollama.`}</div><div id="omoveui"></div>` : "";
   if (!has) {
-    box.innerHTML = `<b>Step 2 of 2: download a model</b><p>Ollama is running. Pick a model to download (once):</p>
+    box.innerHTML = `<b>Step 2 of 2: download a model</b><p>Ollama is running. One model is enough. Pick one to download (once):</p>
       <select id="omodel">${pick}</select> <button class="primary" id="opull" style="padding:7px 14px">Download model</button>
       ${o.models.length ? `<div class="src">Already downloaded: ${o.models.map(esc).join(", ")}. Choose one of these in the Model box to skip downloading.</div>` : ""}`;
+    box.innerHTML += locHtml; wireMove();
     if (o.suggested.some(m => m.name === want)) $("#omodel").value = want;
     $("#opull").onclick = () => startPull($("#omodel").value); return;
   }
   box.innerHTML = `<b style="color:var(--ok)">Ready ✓</b> Ollama is running and has <b>${esc(want)}</b>. Click <b>Save and test</b>.
-    <div class="src">Downloaded models: ${o.models.map(esc).join(", ")}</div>`;
+    <div class="src">Downloaded models: ${o.models.map(esc).join(", ")}. One is enough; to try another, type its name in the Model box and click Save.</div>` + locHtml;
+  wireMove();
   $("#smodels").innerHTML = o.models.map(m => `<option value="${esc(m)}">`).join("");
+}
+function wireMove() {
+  const a = $("#omove"); if (!a) return;
+  a.onclick = ev => { ev.preventDefault();
+    const native = window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder;
+    $("#omoveui").innerHTML = `<div class="row" style="margin-top:6px"><input id="ompath" style="min-width:380px" value="${esc(STORE.ollama.path)}">
+      ${native ? `<button class="ghost" id="ombrw">Browse…</button>` : ""}<button class="primary" id="omset" style="padding:6px 12px">Use this folder</button></div>
+      <div class="src">Models already downloaded stay in the old folder (delete them there to free space) and are downloaded again into the new one.</div>`;
+    if (native) $("#ombrw").onclick = async () => { const f = await window.pywebview.api.pick_folder($("#ompath").value); if (f) $("#ompath").value = f; };
+    $("#omset").onclick = async () => {
+      try { STORE.ollama = await api("/api/storage/ollama", {path: $("#ompath").value.trim()});
+        $("#omoveui").innerHTML = `<p class="meta"><span class="spinner"></span> Saved. Restarting Ollama so it uses ${esc(STORE.ollama.path)}…</p>`;
+        const r = await api("/api/llm/ollama/restart", {});
+        $("#omoveui").innerHTML = r.restarted ? `<p style="color:var(--ok)">Ollama restarted and now saves models in ${esc(STORE.ollama.path)}.</p>` : `<div class="warn">${esc(r.message)}</div>`;
+        setTimeout(ollamaCheck, 4000);
+      } catch (e) { $("#omoveui").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+    };
+  };
 }
 async function startPull(model) {
   $("#smodel").value = model;

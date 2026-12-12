@@ -69,7 +69,18 @@ def main(argv: Optional[list] = None) -> int:
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # record pages open in the normal browser
     except Exception:
         pass
-    webview.create_window(f"OmicScout {__version__}", url, width=1440, height=920, min_size=(900, 600))
+    holder = {}
+
+    class Api:
+        """Called from the page: native dialogs that a browser page can't open."""
+
+        def pick_folder(self, start: str = "") -> str:
+            kind = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or getattr(webview, "FOLDER_DIALOG")
+            result = holder["window"].create_file_dialog(kind, directory=start or "")
+            return result[0] if result else ""
+
+    holder["window"] = webview.create_window(f"OmicScout {__version__}", url, width=1440, height=920,
+                                             min_size=(900, 600), js_api=Api())
     webview.start()
     httpd.shutdown()
     return 0

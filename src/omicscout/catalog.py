@@ -70,7 +70,8 @@ class Catalog:
 
     @property
     def data_dir(self) -> Path:
-        d = Path(env("DATA_DIR") or self.home / "data")
+        from .storage import chosen
+        d = Path(env("DATA_DIR") or chosen(self.home, "data_dir") or self.home / "data")
         d.mkdir(parents=True, exist_ok=True)
         return d
 
@@ -196,7 +197,8 @@ class Catalog:
 
     @property
     def papers_dir(self) -> Path:
-        d = Path(env("PAPERS_DIR") or self.home / "papers")
+        from .storage import chosen
+        d = Path(env("PAPERS_DIR") or chosen(self.home, "papers_dir") or self.home / "papers")
         d.mkdir(parents=True, exist_ok=True)
         return d
 
