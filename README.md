@@ -116,7 +116,7 @@ pip install -e ".[standard]"
 
 **Desktop app (easiest):** download `OmicScout-windows-x64.zip` (or the macOS version) from the repository's **Releases** page, unzip it and double-click `OmicScout.exe` (`OmicScout.app` on a Mac). It opens in its own window; nothing else to install. The app is not code-signed, so Windows may say "Windows protected your PC": click **More info → Run anyway** (macOS: right-click the app → **Open**). Closing the window stops OmicScout.
 
-**From source on Windows, no terminal:** double-click `start-windows.bat`. The first run creates a private environment, installs everything and opens the browser interface. **macOS/Linux:** run `./start-mac-linux.sh`.
+**From source on Windows, no terminal:** double-click `start-windows.bat` once. It sets everything up and adds an **OmicScout** shortcut to your Desktop and Start menu; from then on open OmicScout from that shortcut (you can pin it to the taskbar). The first run creates a private environment, installs everything and opens the browser interface. **macOS/Linux:** run `./start-mac-linux.sh`.
 
 ## Use
 
