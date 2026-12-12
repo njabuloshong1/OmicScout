@@ -116,9 +116,12 @@ Metadata never gets downgraded: once a gene count is verified from the files, la
 Python 3.10 or newer.
 
 ```bash
-pip install "omicscout[standard] @ git+<repository URL>"   # or, from this folder:
-pip install -e ".[standard]"
+pip install "omicscout[standard] @ git+https://github.com/njabuloshong1/OmicScout"
 ```
+
+Add the desktop window with `omicscout[desktop]` instead of `omicscout[standard]`. To update later, run the same command with `--upgrade`. From a downloaded copy of the repository, `pip install -e ".[standard]"` inside the folder does the same.
+
+While the repository is private, only invited collaborators can install it this way, and git asks them to sign in to GitHub the first time.
 
 | Extra | Adds | Needed for |
 |---|---|---|
