@@ -1,11 +1,13 @@
 name: desktop app
 # Builds the OmicScout desktop app for Windows and macOS.
-# Every push to main produces downloadable build artifacts; pushing a tag like v0.3.0
-# also publishes them as a GitHub Release.
+# Every push to main produces downloadable build artifacts; publishing a GitHub Release
+# (or pushing a tag like v0.3.0) attaches the apps to that release.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -50,7 +52,7 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.asset }}

@@ -5,7 +5,7 @@ cd /d "%~dp0"
 where py >nul 2>nul && (set PY=py -3) || (set PY=python)
 if not exist ".venv\Scripts\python.exe" (
   echo Creating a private Python environment, this takes a few minutes the first time...
-  %PY% -m venv .venv || (echo Python 3.9+ is required: https://www.python.org/downloads/ & pause & exit /b 1)
+  %PY% -m venv .venv || (echo Python 3.10+ is required: https://www.python.org/downloads/ & pause & exit /b 1)
   ".venv\Scripts\python.exe" -m pip install --upgrade pip
   ".venv\Scripts\python.exe" -m pip install -e ".[standard]" || (pause & exit /b 1)
   REM The separate window is optional: if it cannot be installed, OmicScout opens in the browser.

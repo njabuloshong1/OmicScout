@@ -9,7 +9,7 @@ description = "Find, download and characterize public spatial transcriptomics an
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Njabulo Sinethemba Shongwe" }]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 keywords = ["spatial transcriptomics", "single-cell", "cellxgene", "europe pmc", "xenium", "merscope", "cosmx", "visium", "geo", "zenodo", "bioinformatics"]
 classifiers = [
   "Programming Language :: Python :: 3",

@@ -113,7 +113,7 @@ Metadata never gets downgraded: once a gene count is verified from the files, la
 
 ## Install
 
-Python 3.9 or newer.
+Python 3.10 or newer.
 
 ```bash
 pip install "omicscout[standard] @ git+<repository URL>"   # or, from this folder:
