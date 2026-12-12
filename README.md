@@ -9,6 +9,20 @@ omicscout papers "cell type annotation spatial transcriptomics benchmark" --down
 omicscout download Zenodo:13207308 --analyze
 ```
 
+## Two ways to use it
+
+| | App (point and click) | Command line |
+|---|---|---|
+| Start | Desktop/Start-menu shortcut, `OmicScout.exe`, or `omicscout app` | `omicscout <command>` in any terminal |
+| Find data | **Find data** tab | `omicscout search "…"` |
+| Download | **Download & analyze** button | `omicscout download <id>` |
+| Check files | **Inspect a local folder** tab | `omicscout inspect <folder>` |
+| Look at tissue | **View tissue** tab | `omicscout inspect <folder> --figures` |
+| Papers | **Papers** tab | `omicscout papers "…"` |
+| What you have | **My catalog** tab | `omicscout catalog` |
+
+Both use the same catalog and download folder, so you can switch between them at any time. The command line also suits scripts and servers (`--json` output, `--yes` to skip questions).
+
 OmicScout was previously called Spatial Data Agent: settings named `SDA_…` (such as `SDA_EMAIL`) still work alongside the new `OMICSCOUT_…` names, and an existing `~/.spatial-data-agent` folder is moved to `~/.omicscout` automatically.
 
 It works from the command line or in your browser (`omicscout serve`), runs on Windows, macOS and Linux, and needs no API key or GPU.
