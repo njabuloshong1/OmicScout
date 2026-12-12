@@ -10,7 +10,7 @@ src/omicscout/
   llm.py         optional LLM refinement, validated against vocab.py
   vocab.py       platforms, species, tissues, conditions, data types and their synonyms
   config.py      settings from OMICSCOUT_* (or legacy SDA_*) environment variables
-  sources/       one module per repository: GEO, Zenodo, Figshare, BioStudies, Dryad, CELLxGENE,
+  sources/       one module per data source: GEO, Zenodo, Figshare, BioStudies, Dryad, CELLxGENE,
                  ST Atlas, 10x Genomics, GDC, cBioPortal, and links to portals that can't be searched
   papers.py      Europe PMC, OpenAlex and Crossref search, open-access PDFs (Unpaywall), BibTeX/RIS,
                  paper <-> dataset links
@@ -33,7 +33,7 @@ tests/           offline tests; synth.py writes small datasets in each vendor's 
                  test_live.py holds the optional tests against real services
 ```
 
-## Adding a repository
+## Adding a data source (another database to search)
 
 1. Create `sources/myrepo.py` with a `Source` subclass: `search(query, limit)` returns `Dataset` objects; `list_files(ds)` fills `ds.files` (skip it if search already returns files).
 2. Use `http.get_json` / `http.post_json` so retries, rate limits and the User-Agent apply.
@@ -41,7 +41,7 @@ tests/           offline tests; synth.py writes small datasets in each vendor's 
 4. Register the class in `sources/__init__.py`, add a test with a recorded response (see `tests/test_sources.py`) and a live check in `tests/test_live.py`.
 5. If the site refuses automated requests, return a `download="manual"` link instead of working around it.
 
-## Adding a file layout
+## Adding a file format
 
 Add a `(role, regex)` entry to `inspector.ROLES`, teach `Sample.platform` to recognize it, write a reader that returns `Loaded` (cells x genes CSR matrix, gene names, cell ids, optional coordinates and metadata), and add a generator to `tests/synth.py` plus a test.
 

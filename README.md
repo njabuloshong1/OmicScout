@@ -130,7 +130,7 @@ pytest              # offline tests: synthetic vendor outputs, recorded API repl
 pytest -m live      # optional tests against the real services
 ```
 
-GitHub Actions runs the tests on Windows, macOS and Linux for every push, and builds the desktop apps (`packaging/omicscout.spec`, PyInstaller) and the Windows installer (`packaging/omicscout.iss`, Inno Setup) for every push and every published release; release builds are attached to the release. To build locally: `pip install ".[desktop]" pyinstaller`, then `pyinstaller packaging/omicscout.spec --noconfirm`. `OmicScout --smoke-test [folder]` checks a build without opening a window. See `CONTRIBUTING.md` for adding a repository or a file layout.
+GitHub Actions runs the tests on Windows, macOS and Linux for every push, and builds the desktop apps (`packaging/omicscout.spec`, PyInstaller) and the Windows installer (`packaging/omicscout.iss`, Inno Setup) for every push and every published release; release builds are attached to the release. To build locally: `pip install ".[desktop]" pyinstaller`, then `pyinstaller packaging/omicscout.spec --noconfirm`. `OmicScout --smoke-test [folder]` checks a build without opening a window. To teach OmicScout a new data source (another database to search, like GEO or Zenodo) or a new file format, see `CONTRIBUTING.md`.
 
 ## License
 
