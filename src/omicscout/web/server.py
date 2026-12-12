@@ -249,6 +249,9 @@ def make_handler(app: App):
                 if url.path == "/api/llm/settings":
                     from .. import llm
                     return self._json(llm.public_settings())
+                if url.path == "/api/llm/ollama":
+                    from .. import llm
+                    return self._json(llm.ollama_status())
                 if url.path == "/api/llm/models":
                     from .. import llm
                     return self._json({"models": llm.list_models()})
@@ -302,6 +305,9 @@ def make_handler(app: App):
                     from .. import llm
                     return self._json(llm.save_settings(body.get("provider", "none"), body.get("model", ""),
                                                         body.get("api_key"), body.get("base_url", "")))
+                if url.path == "/api/llm/ollama/pull":
+                    from .. import llm
+                    return self._json(llm.ollama_pull(body.get("model", "")))
                 if url.path == "/api/llm/test":
                     from .. import llm
                     return self._json(llm.test())

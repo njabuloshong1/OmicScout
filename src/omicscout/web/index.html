@@ -155,6 +155,7 @@
     <div id="shelp" class="meta" style="max-width:760px;margin-top:6px"></div>
     <div id="skeyrow"><label class="blk" for="skey">API key</label><input id="skey" type="password" autocomplete="off">
       <div class="meta" id="skeynote"></div></div>
+    <div id="ollbox" class="kp hidden" style="max-width:760px"></div>
     <div id="surlrow"><label class="blk" for="surl">Server address</label><input id="surl"></div>
     <div id="smodelrow"><label class="blk" for="smodel">Model</label><input id="smodel" list="smodels"><datalist id="smodels"></datalist>
       <button class="ghost" id="slist" style="margin-left:6px">List available models</button></div>
@@ -650,19 +651,63 @@ async function loadSettings() {
   const group = (tier, label) => `<optgroup label="${label}">` + Object.entries(P).filter(([,p]) => p.tier === tier)
     .map(([k,p]) => `<option value="${k}">${esc(p.label)}</option>`).join("") + `</optgroup>`;
   $("#sprov").innerHTML = `<option value="none">Off (no AI)</option>` + group("free", "Free") + group("paid", "Paid (your own API key)") + group("other", "Other");
+  if (s.provider === "none") $("#shelp").textContent = "";
   $("#sprov").value = s.provider; $("#smodel").value = s.model; $("#surl").value = s.base_url; $("#skey").value = "";
   $("#sfile").textContent = `Settings are saved on this computer only (${s.file}). Your key is sent only to the provider you choose.`;
   provChanged(true);
 }
 function provChanged(initial) {
   const P = LLM.providers, k = $("#sprov").value, p = P[k], s = LLM.settings, same = k === s.provider;
-  $("#shelp").innerHTML = esc(p.help) + (p.key_url ? ` <a href="${esc(p.key_url)}" target="_blank" rel="noopener">${p.tier === "paid" ? "Get an API key" : "Get a free key"} ↗</a>` : "");
+  $("#shelp").innerHTML = esc(p.help) + (p.key_url ? ` <a href="${esc(p.key_url)}" target="_blank" rel="noopener">${k === "ollama" ? "Download Ollama" : p.tier === "paid" ? "Get an API key" : "Get a free key"} ↗</a>` : "");
   if (!initial) { $("#smodel").value = p.model; $("#surl").value = p.base_url; }
   $("#skeyrow").classList.toggle("hidden", !(p.needs_key || k === "custom"));
   $("#skeynote").textContent = same && s.has_key ? `A key is saved (${s.key_hint}). Leave this empty to keep it.` : (p.tier === "paid" ? "Required. Usage is billed to your account." : (k === "custom" ? "Only if your server needs one." : "Required (free)."));
   $("#surlrow").classList.toggle("hidden", !(k === "ollama" || k === "custom"));
   $("#smodelrow").classList.toggle("hidden", k === "none");
   $("#sstatus").innerHTML = "";
+  $("#ollbox").classList.toggle("hidden", k !== "ollama");
+  if (k === "ollama") ollamaCheck();
+}
+let ollTimer = null;
+async function ollamaCheck() {
+  const box = $("#ollbox"); clearTimeout(ollTimer);
+  box.innerHTML = `<span class="spinner"></span> Looking for Ollama on this computer…`;
+  let o; try { o = await api("/api/llm/ollama"); } catch (e) { box.innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
+  const want = $("#smodel").value.trim() || o.model, pull = o.pull || {};
+  const has = o.models.some(m => m === want || m === want + ":latest");
+  const pick = o.suggested.map(m => `<option value="${esc(m.name)}">${esc(m.name)} (${esc(m.size)}, ${esc(m.note)})</option>`).join("");
+  if (!o.running) {
+    box.innerHTML = `<b>Step 1 of 2: install Ollama</b><p>Ollama isn't installed on this computer, or it isn't running. It's a free program that runs AI models on your own machine.</p>
+      <div class="row"><a class="ghost" style="padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none" href="${esc(o.download_url)}" target="_blank" rel="noopener">Download Ollama ↗</a>
+      <button class="ghost" id="ochk">I've installed it: check again</button></div>
+      <div class="src">After installing, Ollama starts by itself. If you'd rather not install anything, choose Groq or Gemini above instead.</div>`;
+    $("#ochk").onclick = ollamaCheck; return;
+  }
+  if (pull.active || (pull.error && pull.model)) {
+    const pct = pull.total ? Math.round(100 * pull.completed / pull.total) : 0;
+    box.innerHTML = pull.active ? `<b>Downloading ${esc(pull.model)}…</b><p>${esc(pull.status)}${pull.total ? ` · ${pct}% of ${(pull.total/1e9).toFixed(1)} GB` : ""}</p>
+      <div style="height:8px;background:var(--line);border-radius:4px"><div style="height:8px;width:${pct}%;background:var(--accent);border-radius:4px"></div></div>
+      <div class="src">You can keep using OmicScout; this keeps going in the background.</div>`
+      : `<div class="warn">Downloading ${esc(pull.model)} failed: ${esc(pull.error)}</div><div class="row"><button class="ghost" id="oretry">Try again</button></div>`;
+    if (pull.active) ollTimer = setTimeout(ollamaCheck, 1500);
+    else $("#oretry").onclick = () => startPull(pull.model);
+    return;
+  }
+  if (!has) {
+    box.innerHTML = `<b>Step 2 of 2: download a model</b><p>Ollama is running. Pick a model to download (once):</p>
+      <select id="omodel">${pick}</select> <button class="primary" id="opull" style="padding:7px 14px">Download model</button>
+      ${o.models.length ? `<div class="src">Already downloaded: ${o.models.map(esc).join(", ")}. Choose one of these in the Model box to skip downloading.</div>` : ""}`;
+    if (o.suggested.some(m => m.name === want)) $("#omodel").value = want;
+    $("#opull").onclick = () => startPull($("#omodel").value); return;
+  }
+  box.innerHTML = `<b style="color:var(--ok)">Ready ✓</b> Ollama is running and has <b>${esc(want)}</b>. Click <b>Save and test</b>.
+    <div class="src">Downloaded models: ${o.models.map(esc).join(", ")}</div>`;
+  $("#smodels").innerHTML = o.models.map(m => `<option value="${esc(m)}">`).join("");
+}
+async function startPull(model) {
+  $("#smodel").value = model;
+  try { await api("/api/llm/ollama/pull", {model}); } catch (e) { $("#ollbox").innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
+  await saveSettings().catch(() => {}); ollamaCheck();
 }
 $("#sprov").onchange = () => provChanged(false);
 async function saveSettings() {

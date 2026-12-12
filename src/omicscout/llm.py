@@ -38,14 +38,10 @@ from .query import Query, parse_query
 PROVIDERS: Dict[str, Dict[str, Any]] = {
     "none": {"label": "Off", "tier": "", "needs_key": False, "base_url": "", "model": "",
              "help": "No AI. Key points still work (they use the authors' own sentences)."},
-    "ollama": {"label": "Ollama (on this computer)", "tier": "free", "needs_key": False,
-               "base_url": "http://localhost:11434/v1", "model": "llama3.1:8b",
-               "help": "Free and private, no limits. Install Ollama from ollama.com, then run "
-                       "'ollama pull llama3.1:8b'. Uses your own CPU/GPU."},
-    "groq": {"label": "Groq", "tier": "free", "needs_key": True,
+    "groq": {"label": "Groq (easiest: free key, nothing to install)", "tier": "free", "needs_key": True,
              "base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile",
              "key_url": "https://console.groq.com/keys",
-             "help": "Free key, no credit card. Daily request limits apply."},
+             "help": "Recommended to start. Sign in, create a free key (no credit card), paste it here. Daily request limits apply."},
     "gemini": {"label": "Google Gemini", "tier": "free", "needs_key": True,
                "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.5-flash",
                "key_url": "https://aistudio.google.com/apikey",
@@ -54,6 +50,12 @@ PROVIDERS: Dict[str, Dict[str, Any]] = {
                    "base_url": "https://openrouter.ai/api/v1", "model": "openai/gpt-oss-20b:free",
                    "key_url": "https://openrouter.ai/keys",
                    "help": "Free key. Models whose name ends in ':free' cost nothing; others are paid."},
+    "ollama": {"label": "Ollama (runs on this computer)", "tier": "free", "needs_key": False,
+               "base_url": "http://localhost:11434/v1", "model": "llama3.1:8b",
+               "key_url": "https://ollama.com/download",
+               "help": "Free, private and unlimited, but needs the free Ollama program installed and a model "
+                       "downloaded (2 to 5 GB). OmicScout checks for it and can download the model for you. "
+                       "Works best with an NVIDIA GPU."},
     "openai": {"label": "OpenAI", "tier": "paid", "needs_key": True,
                "base_url": "https://api.openai.com/v1", "model": "gpt-5-mini",
                "key_url": "https://platform.openai.com/api-keys",
@@ -219,6 +221,72 @@ def list_models() -> List[str]:
     elif s["provider"] == "gemini":
         names = [n.replace("models/", "") for n in names]
     return names
+
+
+# ---------------------------------------------------------------- Ollama helpers
+
+OLLAMA_MODELS = [
+    {"name": "llama3.2:3b", "size": "about 2 GB", "note": "fast, works on most computers"},
+    {"name": "llama3.1:8b", "size": "about 5 GB", "note": "better summaries; best with an 8 GB GPU"},
+    {"name": "qwen2.5:7b", "size": "about 5 GB", "note": "good with scientific text; best with an 8 GB GPU"},
+]
+_pull: Dict[str, Any] = {}
+
+
+def _ollama_root() -> str:
+    base = settings()["base_url"] if settings()["provider"] == "ollama" else PROVIDERS["ollama"]["base_url"]
+    return re.sub(r"/v1/?$", "", base.rstrip("/"))
+
+
+def ollama_status() -> Dict[str, Any]:
+    """Is Ollama running here, and which models does it already have?"""
+    try:
+        data = http.get_json(f"{_ollama_root()}/api/tags", timeout=4, retries=1)
+        models = [m.get("name", "") for m in data.get("models", [])]
+        running = True
+    except http.HttpError:
+        models, running = [], False
+    s = settings()
+    wanted = s["model"] if s["provider"] == "ollama" else PROVIDERS["ollama"]["model"]
+    have = wanted in models or any(m.split(":")[0] == wanted and m.endswith(":latest") for m in models)
+    return {"running": running, "models": models, "model": wanted, "has_model": have,
+            "suggested": OLLAMA_MODELS, "pull": dict(_pull), "download_url": "https://ollama.com/download"}
+
+
+def ollama_pull(model: str) -> Dict[str, Any]:
+    """Start downloading a model into Ollama in the background; poll ollama_status() for progress."""
+    import threading
+    import urllib.request
+    if _pull.get("active"):
+        return dict(_pull)
+    model = model.strip()
+    if not re.fullmatch(r"[A-Za-z0-9._/\-]+(:[A-Za-z0-9._\-]+)?", model):
+        raise ValueError(f"Not a valid model name: {model!r}")
+    _pull.clear()
+    _pull.update(active=True, model=model, status="starting", completed=0, total=0, error="", done=False)
+
+    def run():
+        try:
+            req = urllib.request.Request(f"{_ollama_root()}/api/pull", data=json.dumps({"model": model}).encode(),
+                                         headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                for line in resp:
+                    if not line.strip():
+                        continue
+                    msg = json.loads(line)
+                    if msg.get("error"):
+                        raise RuntimeError(msg["error"])
+                    _pull["status"] = msg.get("status", _pull["status"])
+                    if msg.get("total"):
+                        _pull["total"], _pull["completed"] = msg["total"], msg.get("completed", 0)
+            _pull.update(done=True, status="success")
+        except Exception as exc:  # shown in the app
+            _pull["error"] = str(exc) or exc.__class__.__name__
+        finally:
+            _pull["active"] = False
+
+    threading.Thread(target=run, daemon=True).start()
+    return dict(_pull)
 
 
 def test() -> Dict[str, Any]:

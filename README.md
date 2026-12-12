@@ -129,8 +129,8 @@ OmicScout never needs AI. An AI model adds paper summaries and helps read unusua
 
 | Provider | Cost | What you need |
 |---|---|---|
-| Ollama | free | [Ollama](https://ollama.com) installed and a model pulled (`ollama pull llama3.1:8b`); runs on your own computer, nothing leaves it |
-| Groq, Google Gemini, OpenRouter | free tiers | a free API key from the provider (OpenRouter: models ending in `:free`) |
+| Groq, Google Gemini, OpenRouter | free tiers | a free API key from the provider (OpenRouter: models ending in `:free`). Groq is the easiest start. |
+| Ollama | free | the free [Ollama](https://ollama.com/download) program installed; Settings detects it and downloads a model for you (2 to 5 GB), no terminal needed. Runs on your own computer, nothing leaves it |
 | OpenAI, Anthropic | paid | your own API key; usage is billed to your account |
 | Other | depends | any OpenAI-compatible server: its address, model and key |
 
