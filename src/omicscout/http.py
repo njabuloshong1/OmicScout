@@ -17,7 +17,7 @@ from typing import Any, Dict, Optional
 
 from . import __version__
 
-USER_AGENT = f"omicscout/{__version__} (+https://github.com/omicscout)"
+USER_AGENT = f"omicscout/{__version__} (+https://github.com/njabuloshong1/OmicScout)"
 DEFAULT_TIMEOUT = 30
 _MIN_INTERVAL = {"eutils.ncbi.nlm.nih.gov": 0.34, "ftp.ncbi.nlm.nih.gov": 0.2}
 _last_call: Dict[str, float] = {}
@@ -77,7 +77,12 @@ def request(
                     wait = min(float(retry_after), 30.0)
                 time.sleep(wait)
                 continue
-            raise HttpError(url, exc.code, "HTTP error") from exc
+            detail = ""
+            try:
+                detail = exc.read(400).decode("utf-8", errors="replace").strip()
+            except Exception:
+                pass
+            raise HttpError(url, exc.code, f"HTTP error{': ' + detail if detail else ''}") from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             last_exc = exc
             if attempt < retries - 1:

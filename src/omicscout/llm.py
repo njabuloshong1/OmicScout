@@ -1,63 +1,202 @@
-"""Optional LLM query refinement. The agent works fully without it.
+"""Optional AI model, used for paper summaries and for reading free-form search requests.
 
-Set one of these to enable it:
+OmicScout works fully without it. Pick a provider in the app (Settings) or with
+``omicscout llm``:
 
-* ``ANTHROPIC_API_KEY`` - uses Anthropic's Messages API (model: ``OMICSCOUT_LLM_MODEL``,
-  default ``claude-haiku-4-5``).
-* ``OPENAI_API_KEY`` or ``OMICSCOUT_LLM_BASE_URL`` - any OpenAI-compatible chat API,
-  including a local Ollama server (``OMICSCOUT_LLM_BASE_URL=http://localhost:11434/v1``).
+Free
+  * ``ollama``     - runs on your own computer, no key, no limits (install Ollama first)
+  * ``groq``       - free key from console.groq.com
+  * ``gemini``     - free key from aistudio.google.com
+  * ``openrouter`` - free key from openrouter.ai; models ending in ``:free`` cost nothing
+Paid (your own API key, billed by the provider)
+  * ``openai``, ``anthropic``
+Other
+  * ``custom``     - any OpenAI-compatible server (base URL + optional key)
 
-The LLM only *interprets the request*. Its output is validated against the
-controlled vocabularies, and searching, downloading and analysis stay
-deterministic, so results are reproducible.
+Settings live in ``<home>/settings.json`` (readable only by you where the system
+allows). Environment variables still work and take priority:
+``OMICSCOUT_LLM_PROVIDER``, ``OMICSCOUT_LLM_MODEL``, ``OMICSCOUT_LLM_API_KEY``,
+``OMICSCOUT_LLM_BASE_URL``, or the providers' own ``ANTHROPIC_API_KEY`` /
+``OPENAI_API_KEY``.
+
+For searches the model only *interprets the request*; its answer is checked
+against the controlled vocabularies, and searching, downloading and analysis stay
+deterministic.
 """
 from __future__ import annotations
 
-from .config import env
 import json
 import os
 import re
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 from . import http, vocab
+from .config import env
 from .query import Query, parse_query
 
-PROMPT = """You convert requests for public spatial transcriptomics datasets into JSON.
-Return only a JSON object with these keys:
-platforms (list, from: {platforms}), species (one of: {species}, or null),
-tissues (list, from: {tissues}), diseases (list, from: {diseases}),
-min_genes (int or null), min_cells (int or null), require_annotations (bool),
-require_reference (bool), preservation ("FFPE", "fresh frozen" or null),
-keywords (list of other important search words, at most 4).
-Request: {text}"""
+PROVIDERS: Dict[str, Dict[str, Any]] = {
+    "none": {"label": "Off", "tier": "", "needs_key": False, "base_url": "", "model": "",
+             "help": "No AI. Key points still work (they use the authors' own sentences)."},
+    "ollama": {"label": "Ollama (on this computer)", "tier": "free", "needs_key": False,
+               "base_url": "http://localhost:11434/v1", "model": "llama3.1:8b",
+               "help": "Free and private, no limits. Install Ollama from ollama.com, then run "
+                       "'ollama pull llama3.1:8b'. Uses your own CPU/GPU."},
+    "groq": {"label": "Groq", "tier": "free", "needs_key": True,
+             "base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile",
+             "key_url": "https://console.groq.com/keys",
+             "help": "Free key, no credit card. Daily request limits apply."},
+    "gemini": {"label": "Google Gemini", "tier": "free", "needs_key": True,
+               "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.5-flash",
+               "key_url": "https://aistudio.google.com/apikey",
+               "help": "Free key from Google AI Studio. Free-tier limits are shown there."},
+    "openrouter": {"label": "OpenRouter", "tier": "free", "needs_key": True,
+                   "base_url": "https://openrouter.ai/api/v1", "model": "openai/gpt-oss-20b:free",
+                   "key_url": "https://openrouter.ai/keys",
+                   "help": "Free key. Models whose name ends in ':free' cost nothing; others are paid."},
+    "openai": {"label": "OpenAI", "tier": "paid", "needs_key": True,
+               "base_url": "https://api.openai.com/v1", "model": "gpt-5-mini",
+               "key_url": "https://platform.openai.com/api-keys",
+               "help": "Paid: needs your own API key; usage is billed to your OpenAI account."},
+    "anthropic": {"label": "Anthropic (Claude)", "tier": "paid", "needs_key": True,
+                  "base_url": "https://api.anthropic.com/v1", "model": "claude-haiku-4-5",
+                  "key_url": "https://console.anthropic.com/settings/keys",
+                  "help": "Paid: needs your own API key; usage is billed to your Anthropic account."},
+    "custom": {"label": "Other (OpenAI-compatible)", "tier": "other", "needs_key": False,
+               "base_url": "", "model": "",
+               "help": "Any server that speaks the OpenAI chat API: enter its base URL, model and key if it needs one."},
+}
+
+_home: Optional[Path] = None
+
+
+def set_home(home: Path) -> None:
+    global _home
+    _home = Path(home)
+
+
+def settings_path() -> Path:
+    from .catalog import default_home
+    return (_home or default_home()) / "settings.json"
+
+
+def _read_file() -> Dict[str, Any]:
+    try:
+        return json.loads(settings_path().read_text(encoding="utf-8")).get("llm", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def settings() -> Dict[str, Any]:
+    """The active configuration: environment variables first, then the settings file."""
+    s = {"provider": "none", "model": "", "api_key": "", "base_url": ""}
+    s.update({k: v for k, v in _read_file().items() if k in s and v is not None})
+    if env("LLM_PROVIDER"):
+        s["provider"] = env("LLM_PROVIDER")
+    elif os.environ.get("ANTHROPIC_API_KEY") and s["provider"] == "none":
+        s.update(provider="anthropic", api_key=os.environ["ANTHROPIC_API_KEY"])
+    elif os.environ.get("OPENAI_API_KEY") and s["provider"] == "none":
+        s.update(provider="custom" if env("LLM_BASE_URL") else "openai", api_key=os.environ["OPENAI_API_KEY"])
+    elif env("LLM_BASE_URL") and s["provider"] == "none":
+        s["provider"] = "custom"
+    for name in ("model", "api_key", "base_url"):
+        if env("LLM_" + name.upper()):
+            s[name] = env("LLM_" + name.upper())
+    if s["provider"] not in PROVIDERS:
+        s["provider"] = "custom"
+    p = PROVIDERS[s["provider"]]
+    s["model"] = s["model"] or p["model"]
+    s["base_url"] = (s["base_url"] or p["base_url"]).rstrip("/")
+    if not s["api_key"] and s["provider"] == "openai":
+        s["api_key"] = os.environ.get("OPENAI_API_KEY", "")
+    if not s["api_key"] and s["provider"] == "anthropic":
+        s["api_key"] = os.environ.get("ANTHROPIC_API_KEY", "")
+    return s
+
+
+def save_settings(provider: str, model: str = "", api_key: Optional[str] = None, base_url: str = "") -> Dict[str, Any]:
+    """Store the choice. ``api_key=None`` keeps the saved key; ``""`` removes it."""
+    if provider not in PROVIDERS:
+        raise ValueError(f"Unknown provider {provider!r}. Choose from: {', '.join(PROVIDERS)}")
+    old = _read_file()
+    new = {"provider": provider, "model": model.strip(), "base_url": base_url.strip(),
+           "api_key": old.get("api_key", "") if api_key is None else api_key.strip()}
+    if provider != old.get("provider") and api_key is None:
+        new["api_key"] = ""  # never send one provider's key to another
+    path = settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        everything = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        everything = {}
+    everything["llm"] = new
+    path.write_text(json.dumps(everything, indent=2), encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return public_settings()
+
+
+def public_settings() -> Dict[str, Any]:
+    """Settings safe to show in the app: the key is masked."""
+    s = settings()
+    key = s.pop("api_key")
+    s["has_key"] = bool(key)
+    s["key_hint"] = ("…" + key[-4:]) if len(key) > 8 else ("set" if key else "")
+    s["enabled"] = enabled()
+    s["file"] = str(settings_path())
+    return {"settings": s, "providers": PROVIDERS}
 
 
 def enabled() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY")
-                or env("LLM_BASE_URL"))
+    s = settings()
+    if s["provider"] == "none" or not s["base_url"] or not s["model"]:
+        return False
+    return bool(s["api_key"]) or not PROVIDERS[s["provider"]]["needs_key"]
 
 
-def _call(prompt: str) -> str:
-    model = env("LLM_MODEL")
-    if os.environ.get("ANTHROPIC_API_KEY"):
+def call(prompt: str, max_tokens: int = 900, timeout: float = 120) -> str:
+    s = settings()
+    if not enabled():
+        raise RuntimeError("No AI model is set up. Choose one in Settings (free options are available).")
+    if s["provider"] == "anthropic":
         data = http.post_json(
-            "https://api.anthropic.com/v1/messages",
-            {"model": model or "claude-haiku-4-5", "max_tokens": 600,
-             "messages": [{"role": "user", "content": prompt}]},
-            headers={"x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01"},
-            timeout=60,
-        )
+            f"{s['base_url']}/messages",
+            {"model": s["model"], "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]},
+            headers={"x-api-key": s["api_key"], "anthropic-version": "2023-06-01"}, timeout=timeout)
         return "".join(b.get("text", "") for b in data.get("content", []))
-    base = (env("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
-    headers = {}
-    if os.environ.get("OPENAI_API_KEY"):
-        headers["Authorization"] = "Bearer " + os.environ["OPENAI_API_KEY"]
+    headers = {"Authorization": "Bearer " + s["api_key"]} if s["api_key"] else {}
+    if s["provider"] == "openrouter":
+        headers.update({"HTTP-Referer": "https://github.com/njabuloshong1/OmicScout", "X-Title": "OmicScout"})
     data = http.post_json(
-        f"{base}/chat/completions",
-        {"model": model or "gpt-4o-mini", "messages": [{"role": "user", "content": prompt}], "temperature": 0},
-        headers=headers, timeout=60,
-    )
+        f"{s['base_url']}/chat/completions",
+        {"model": s["model"], "messages": [{"role": "user", "content": prompt}], "temperature": 0},
+        headers=headers, timeout=timeout)
     return data["choices"][0]["message"]["content"]
+
+
+def list_models() -> List[str]:
+    """Model names the chosen provider offers (to pick from in Settings)."""
+    s = settings()
+    headers: Dict[str, str] = {}
+    if s["provider"] == "anthropic":
+        headers = {"x-api-key": s["api_key"], "anthropic-version": "2023-06-01"}
+    elif s["api_key"]:
+        headers = {"Authorization": "Bearer " + s["api_key"]}
+    data = http.get_json(f"{s['base_url']}/models", headers=headers, timeout=30)
+    names = [m.get("id", "") for m in data.get("data", []) if m.get("id")]
+    if s["provider"] == "openrouter":
+        names.sort(key=lambda n: (not n.endswith(":free"), n))
+    elif s["provider"] == "gemini":
+        names = [n.replace("models/", "") for n in names]
+    return names
+
+
+def test() -> Dict[str, Any]:
+    reply = call("Reply with the single word: ready", max_tokens=20, timeout=60)
+    return {"ok": bool(reply.strip()), "reply": reply.strip()[:200], "provider": settings()["provider"],
+            "model": settings()["model"]}
 
 
 def _extract_json(text: str) -> Optional[Dict[str, Any]]:
@@ -70,17 +209,79 @@ def _extract_json(text: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+# ---------------------------------------------------------------- paper summaries
+
+SUMMARY_PROMPT = """Summarize this research paper for a scientist deciding whether to read it.
+Use only the text below; if something is not stated, write "not stated". Use American English.
+Return only a JSON object with these keys:
+"one_sentence": the main finding in one sentence,
+"key_points": a list of 3 to 5 short key points,
+"methods": the main methods, technologies or platforms, one sentence,
+"data": datasets, samples or accessions used, one sentence,
+"limitations": limitations the authors mention, one sentence.
+
+Title: {title}
+{source_label}:
+{text}"""
+
+
+def fulltext(p) -> str:
+    """Open-access full text from Europe PMC, as plain text (empty if unavailable)."""
+    if not p.pmcid:
+        return ""
+    try:
+        xml = http.get_text(f"https://www.ebi.ac.uk/europepmc/webservices/rest/{p.pmcid}/fullTextXML", timeout=60)
+    except Exception:
+        return ""
+    xml = re.sub(r"<(ref-list|table-wrap|fig)\b.*?</\1>", " ", xml, flags=re.DOTALL)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", xml)).strip()
+
+
+def summarize(p, use_fulltext: bool = True, max_chars: int = 24000) -> Dict[str, Any]:
+    text, label = "", "Abstract"
+    if use_fulltext:
+        text = fulltext(p)
+        if text:
+            label = "Full text (open access, may be shortened)"
+    if not text:
+        text = p.abstract
+    if not text:
+        raise ValueError("This paper has no abstract or open-access text to summarize.")
+    reply = call(SUMMARY_PROMPT.format(title=p.title, source_label=label, text=text[:max_chars]), max_tokens=900)
+    data = _extract_json(reply) or {"one_sentence": reply.strip()[:600], "key_points": []}
+    if not isinstance(data.get("key_points"), list):
+        data["key_points"] = [str(data.get("key_points"))] if data.get("key_points") else []
+    s = settings()
+    data.update(source=label, provider=s["provider"], model=s["model"])
+    return data
+
+
+# ---------------------------------------------------------------- search requests
+
+PROMPT = """You convert requests for public {what} datasets into JSON.
+Return only a JSON object with these keys:
+platforms (list, from: {platforms}), species (one of: {species}, or null),
+tissues (list, from: {tissues}), diseases (list, from: {diseases}),
+min_genes (int or null), min_cells (int or null), require_annotations (bool),
+require_reference (bool), preservation ("FFPE", "fresh frozen" or null),
+keywords (list of other important search words, at most 4).
+Request: {text}"""
+WHAT = {"spatial": "spatial transcriptomics", "single-cell": "single-cell RNA-seq",
+        "cancer-genomics": "cancer genomics (RNA, DNA, clinical)"}
+
+
 def refine(text: str, modality: Optional[str] = None) -> Query:
-    """Rule-based parse, then let an LLM fill gaps. Falls back silently."""
+    """Rule-based parse, then let the AI model fill gaps. Falls back silently."""
     q = parse_query(text, modality)
     if not enabled():
         return q
     prompt = PROMPT.format(
+        what=WHAT.get(q.modality or modality or "spatial", "omics"),
         platforms=", ".join(vocab.PLATFORMS), species=", ".join(vocab.SPECIES),
         tissues=", ".join(vocab.TISSUES), diseases=", ".join(vocab.DISEASES), text=text,
     )
     try:
-        data = _extract_json(_call(prompt))
+        data = _extract_json(call(prompt, max_tokens=600, timeout=60))
     except Exception:
         return q
     if not data:

@@ -19,7 +19,7 @@ The app is not code-signed yet, so Windows may say "Windows protected your PC": 
 pip install "omicscout[desktop] @ git+https://github.com/njabuloshong1/OmicScout"
 ```
 
-Use `--upgrade` with the same command to update. While the repository is private, only invited collaborators can install it, and git asks them to sign in to GitHub the first time.
+Use `--upgrade` with the same command to update.
 
 **From a downloaded copy of the repository:** on Windows, double-click `start-windows.bat` once. It sets up a private environment, adds an **OmicScout** shortcut to your Desktop and Start menu, and opens the app; afterwards use the shortcut. On macOS or Linux, run `./start-mac-linux.sh`. Or install it yourself with `pip install -e ".[desktop]"`.
 
@@ -41,6 +41,9 @@ Use `--upgrade` with the same command to update. While the repository is private
 | Check files | **Inspect a local folder** | `omicscout inspect <folder>` |
 | Look at tissue | **View tissue** | `omicscout inspect <folder> --figures` |
 | Papers | **Papers** tab | `omicscout papers "…"` |
+| Key points / AI summary | buttons on each paper | `omicscout keypoints <doi>` / `omicscout summarize <doi>` |
+| Similar papers | **Related papers** tab | `omicscout related <doi>` |
+| AI model (optional) | **Settings** | `omicscout llm` |
 | What you have | **My catalog** | `omicscout catalog` |
 
 Both use the same catalog and download folder, so you can switch between them at any time. `omicscout serve` opens the same interface in a web browser instead of its own window.
@@ -60,6 +63,10 @@ omicscout run "human lung cancer Xenium"                        # search, pick, 
 omicscout papers "cell type annotation spatial transcriptomics" --sort cited --download --bib refs.bib
 omicscout paper 10.1038/s41467-024-xxxx --datasets              # data a paper deposited or used
 omicscout links GEO:GSE250346                                   # papers about a dataset
+omicscout related 10.1038/s41467-023-43458-x                    # similar papers, prior and derivative works
+omicscout keypoints 10.1038/s41467-023-43458-x                  # key points, no AI
+omicscout llm --provider groq --key -                           # set up a free AI model (key typed hidden)
+omicscout summarize 10.1038/s41467-023-43458-x                  # AI summary
 ```
 
 Run `omicscout <command> --help` for every option. Downloads go to `~/.omicscout/data`; change that with `--dest`, or move everything with `--home` or the `OMICSCOUT_HOME` environment variable.
@@ -71,7 +78,7 @@ Run `omicscout <command> --help` for every option. Downloads go to `~/.omicscout
 | Spatial (Xenium, Visium, Visium HD, MERSCOPE, CosMx, GeoMx, others) | GEO, Zenodo, Figshare, BioStudies/ArrayExpress, Dryad, the [Spatial Transcriptomics Data Atlas](https://spatial.kilianmaire.com/), 10x Genomics |
 | Single-cell references | CELLxGENE Discover, GEO and the general repositories |
 | Cancer genomics (expression, mutations, copy number, clinical, cell lines) | NCI Genomic Data Commons (TCGA, CPTAC, TARGET…), cBioPortal, GEO |
-| Papers | Europe PMC, OpenAlex, Crossref; open-access PDFs via Unpaywall |
+| Papers | Europe PMC, OpenAlex, Crossref; open-access PDFs via Unpaywall; related papers from OpenAlex citations |
 
 The data type is read from the request (or chosen in the Data type menu, `--mode`). Sites that can't be searched automatically appear in an **Also check by hand** box with a direct link: the Vizgen and Bruker portals (including Bruker's GeoMx Spatial Organ Atlas), DepMap, and 10x Genomics whenever it refuses automated searches (it often does, and OmicScout does not disguise itself as a browser).
 
@@ -83,6 +90,8 @@ The data type is read from the request (or chosen in the Data type menu, `--mode
 - **Checks the files:** cells (or GeoMx AOIs), genes with control probes counted separately, the gene panel, transcripts and genes per cell, sparsity, raw versus normalized values, coordinates, and existing cell-type labels with their composition.
 - **Prepares them for analysis:** `.h5ad` files (counts in `X`, coordinates in `obsm["spatial"]`, labels in `obs`), QC figures, optional Leiden/UMAP clustering, and a Markdown + JSON report.
 - **Shows the tissue:** cells at their measured positions colored by counts, any gene, the authors' labels (not ground truth) or k-means clusters (not cell types). Large datasets show a fixed random sample of 60,000 cells; single-cell data without coordinates is drawn by expression similarity (PCA) and labeled as such.
+- **Finds related papers like Connected Papers:** from one paper, a graph of the most similar papers, where two papers are close when other papers cite them together (co-citation) or when they cite the same earlier work (bibliographic coupling). It also lists *prior works* (older papers the field keeps citing) and *derivative works* (newer papers citing much of the graph). Citation data comes from OpenAlex; no AI is involved and a graph takes seconds.
+- **Gives the key points of a paper:** without AI, the authors' own sentences picked by rules (the Results and Conclusions of a structured abstract, or the most finding-like sentences), plus the platforms, tissues, diseases and accessions mentioned. With an AI model set up, a summary with key points, methods, data and limitations, read from the open-access full text when there is one; it is labeled as AI-written.
 - **Links papers and data both ways:** finds GEO, ArrayExpress, SRA, Zenodo, Figshare, Dryad and CELLxGENE accessions in abstracts and open-access full text, and finds the papers that describe or cite a dataset. Only legal open-access PDFs are downloaded; paywalled papers get a link for your library. Use "by Surname" or `--author` to find a person's papers.
 
 ## Supported file layouts
@@ -110,9 +119,22 @@ Files may carry GEO sample prefixes (`GSM123_sample_cells.csv.gz`) or be gzipped
 | `OMICSCOUT_EMAIL` | contact address for NCBI and OpenAlex; needed for Unpaywall PDF lookups |
 | `NCBI_API_KEY` | higher NCBI rate limits (requests are throttled to NCBI's limits either way) |
 | `OMICSCOUT_HOME`, `OMICSCOUT_DATA_DIR`, `OMICSCOUT_PAPERS_DIR`, `OMICSCOUT_PKC_DIR` | where the catalog, downloads, PDFs and PKC files live |
-| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `OMICSCOUT_LLM_BASE_URL` (+ `OMICSCOUT_LLM_MODEL`) | optional: let a language model (or a free local one through Ollama, `http://localhost:11434/v1`) interpret free-form requests |
+| `OMICSCOUT_LLM_PROVIDER`, `OMICSCOUT_LLM_MODEL`, `OMICSCOUT_LLM_API_KEY`, `OMICSCOUT_LLM_BASE_URL` | optional AI model, overriding the choice saved in Settings |
 
-The language model only interprets the request; its answer is checked against the controlled vocabularies, and searching, downloading and analysis stay deterministic. `--no-llm` switches it off. Settings from the tool's earlier name (`SDA_…`) still work.
+Settings from the tool's earlier name (`SDA_…`) still work.
+
+### AI model (optional)
+
+OmicScout never needs AI. An AI model adds paper summaries and helps read unusual search requests. Choose one in **Settings** or with `omicscout llm`:
+
+| Provider | Cost | What you need |
+|---|---|---|
+| Ollama | free | [Ollama](https://ollama.com) installed and a model pulled (`ollama pull llama3.1:8b`); runs on your own computer, nothing leaves it |
+| Groq, Google Gemini, OpenRouter | free tiers | a free API key from the provider (OpenRouter: models ending in `:free`) |
+| OpenAI, Anthropic | paid | your own API key; usage is billed to your account |
+| Other | depends | any OpenAI-compatible server: its address, model and key |
+
+Free tiers have daily limits that providers change from time to time. The key is saved only on your computer (`~/.omicscout/settings.json`) and sent only to the provider you chose. For searches the model only interprets the request; its answer is checked against the controlled vocabularies, and searching, downloading and analysis stay deterministic (`--no-llm` switches it off).
 
 ## Limits
 

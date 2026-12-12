@@ -283,6 +283,139 @@ def cmd_paper(args) -> int:
     return 0
 
 
+def _find_paper(cat, ident):
+    from . import papers as P
+    p = cat.get_paper(ident) or P.lookup_any(ident)
+    if not p:
+        print(f"No paper found for '{ident}'.", file=sys.stderr)
+    return p
+
+
+def cmd_related(args) -> int:
+    from . import related as R
+    cat = _catalog(args)
+    try:
+        g = R.build(args.id, n=args.n, log=lambda m: print(m, file=sys.stderr))
+    except LookupError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    for p in R.papers_of(g):
+        cat.save_paper(p)
+    cat.cache_put(f"related:{args.id.strip().lower()}:{args.n}", g)
+    if args.json:
+        print(json.dumps(g, indent=2, default=str))
+        return 0
+
+    def line(d, extra=""):
+        first = d["authors"][0].split()[-1] + (" et al." if len(d["authors"]) > 1 else "") if d["authors"] else ""
+        return f"{first} {d.get('year') or ''}: {d['title'][:90]}{extra}   [{d['key']}]"
+
+    seed, rest = g["nodes"][0], g["nodes"][1:]
+    print(f"\nPapers most similar to: {seed['title']}\n(co-citation + bibliographic coupling, OpenAlex)\n")
+    for i, d in enumerate(rest, 1):
+        print(f"{i:>3}. {d['similarity']:.2f}  {line(d)}")
+    if g["prior"]:
+        print("\nPrior works (cited by many of these papers):")
+        for d in g["prior"][:10]:
+            print(f"     {d['graph_citations']:>2}×  {line(d)}")
+    if g["derivative"]:
+        print("\nDerivative works (newer papers citing many of these):")
+        for d in g["derivative"][:10]:
+            print(f"     {d['graph_citations']:>2}×  {line(d)}")
+    print("\nSee it as a graph in the app: Papers tab → Related papers.")
+    return 0
+
+
+def cmd_keypoints(args) -> int:
+    from .keypoints import key_points
+    cat = _catalog(args)
+    p = _find_paper(cat, args.id)
+    if not p:
+        return 1
+    k = key_points(p)
+    cat.save_paper(p)
+    print(f"\n{p.title}\n{p.journal} {p.year or ''}\n")
+    if k["sections"]:
+        for name, text in k["sections"].items():
+            print(f"{name}: {text}\n")
+    else:
+        for pt in k["points"]:
+            print(f"• {pt}")
+    if k.get("note"):
+        print(k["note"])
+    if k["tags"]:
+        print("\nMentions: " + " · ".join(k["tags"]))
+    print("\n(The authors' own sentences, picked by rules. For an AI summary: omicscout summarize ...)")
+    return 0
+
+
+def cmd_summarize(args) -> int:
+    from . import llm
+    cat = _catalog(args)
+    if not llm.enabled():
+        print("No AI model is set up. Free options: omicscout llm --provider ollama  (or groq, gemini, openrouter).\n"
+              "Run 'omicscout llm' to see all choices.", file=sys.stderr)
+        return 1
+    p = _find_paper(cat, args.id)
+    if not p:
+        return 1
+    try:
+        s = llm.summarize(p, use_fulltext=not args.abstract_only)
+    except Exception as exc:
+        print(f"Summary failed: {exc}", file=sys.stderr)
+        return 1
+    cat.save_paper(p)
+    print(f"\n{p.title}\n\n{s.get('one_sentence', '')}\n")
+    for pt in s.get("key_points", []):
+        print(f"• {pt}")
+    for k in ("methods", "data", "limitations"):
+        if s.get(k):
+            print(f"\n{k.capitalize()}: {s[k]}")
+    print(f"\nAI summary from {s['source'].lower()} by {s['provider']} / {s['model']}. Check details against the paper.")
+    return 0
+
+
+def cmd_llm(args) -> int:
+    from . import llm
+    if args.provider:
+        key = args.key
+        if key == "-":
+            import getpass
+            key = getpass.getpass("API key (input hidden): ")
+        try:
+            llm.save_settings(args.provider, args.model or "", key, args.base_url or "")
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        print(f"Saved to {llm.settings_path()}")
+    info = llm.public_settings()
+    s = info["settings"]
+    if args.models:
+        try:
+            print("\n".join(llm.list_models()))
+        except Exception as exc:
+            print(f"Could not list models: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    if args.test:
+        try:
+            r = llm.test()
+            print(f"Working: {r['provider']} / {r['model']} replied '{r['reply']}'")
+        except Exception as exc:
+            print(f"Not working: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    print(f"\nCurrent: {s['provider']}" + (f" / {s['model']}" if s['provider'] != 'none' else "")
+          + ("" if s["enabled"] or s["provider"] == "none" else "  (not ready: an API key is needed)")
+          + (f"  key {s['key_hint']}" if s["has_key"] else ""))
+    print("\nChoices (omicscout llm --provider NAME [--model M] [--key -] [--base-url URL]):")
+    for name, p in info["providers"].items():
+        tier = {"free": "free", "paid": "paid, your API key", "other": ""}.get(p["tier"], "")
+        print(f"  {name:<11} {p['label']}{f' ({tier})' if tier else ''}\n              {p['help']}")
+    print("\nUse '--key -' to type the key without it appearing in your shell history.")
+    return 0
+
+
 def cmd_links(args) -> int:
     from . import papers as P
     cat = _catalog(args)
@@ -345,7 +478,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--show", type=int, default=15, help="results to print (default 15)")
         sp.add_argument("--sources", type=lambda s: s.split(","),
                         help="comma list: geo,zenodo,figshare,biostudies,dryad,cellxgene,atlas,10x,gdc,cbioportal,vendor")
-        sp.add_argument("--no-llm", action="store_true", help="never call an LLM, even if an API key is set")
+        sp.add_argument("--no-llm", action="store_true", help="never call the AI model, even if one is set up")
         sp.add_argument("--all", action="store_true", help="also show weak matches that are hidden by default")
         sp.add_argument("--mode", choices=["spatial", "single-cell", "cancer-genomics"],
                         help="force the data type (default: read from the request)")
@@ -416,6 +549,30 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dest", help="PDF folder")
     sp.set_defaults(func=cmd_paper)
 
+    sp = sub.add_parser("related", help="papers similar to one paper (like Connected Papers; no AI)")
+    sp.add_argument("id", help="DOI, PMID, OpenAlex id or title words")
+    sp.add_argument("--n", type=int, default=30, help="papers in the graph (default 30)")
+    sp.add_argument("--json", action="store_true", help="print the whole graph as JSON")
+    sp.set_defaults(func=cmd_related)
+
+    sp = sub.add_parser("keypoints", help="key points of a paper from its abstract (no AI)")
+    sp.add_argument("id", help="DOI, PMID or paper key")
+    sp.set_defaults(func=cmd_keypoints)
+
+    sp = sub.add_parser("summarize", help="AI summary of a paper (set up a model with 'omicscout llm')")
+    sp.add_argument("id", help="DOI, PMID or paper key")
+    sp.add_argument("--abstract-only", action="store_true", help="don't read the open-access full text")
+    sp.set_defaults(func=cmd_summarize)
+
+    sp = sub.add_parser("llm", help="choose an AI model: free (Ollama, Groq, Gemini, OpenRouter) or paid")
+    sp.add_argument("--provider", help="ollama, groq, gemini, openrouter, openai, anthropic, custom or none")
+    sp.add_argument("--model", help="model name (default: the provider's suggested model)")
+    sp.add_argument("--key", help="API key; use '-' to type it hidden")
+    sp.add_argument("--base-url", help="server address (custom or a non-default Ollama)")
+    sp.add_argument("--test", action="store_true", help="send a tiny request to check it works")
+    sp.add_argument("--models", action="store_true", help="list the models this provider offers")
+    sp.set_defaults(func=cmd_llm)
+
     sp = sub.add_parser("links", help="papers that describe or use a dataset")
     sp.add_argument("id", help="dataset id, e.g. GEO:GSE250346")
     sp.add_argument("--limit", type=int, default=10)
@@ -443,6 +600,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         except Exception:
             pass
     args = build_parser().parse_args(argv)
+    if getattr(args, "home", None):
+        from . import llm
+        llm.set_home(Path(args.home))
     try:
         return args.func(args)
     except KeyboardInterrupt:

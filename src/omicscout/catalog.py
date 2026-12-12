@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS downloads (
 CREATE TABLE IF NOT EXISTS papers (
     key TEXT PRIMARY KEY, title TEXT, year INTEGER, data TEXT NOT NULL, pdf_path TEXT, last_seen TEXT
 );
+CREATE TABLE IF NOT EXISTS cache (
+    k TEXT PRIMARY KEY, v TEXT NOT NULL, at TEXT
+);
 CREATE TABLE IF NOT EXISTS inspections (
     uid TEXT, path TEXT, report TEXT, at TEXT,
     PRIMARY KEY (uid, path)
@@ -145,6 +148,24 @@ class Catalog:
         return [json.loads(r[0]) for r in rows]
 
     # ---- papers
+    def cache_get(self, key: str, max_days: Optional[float] = None) -> Any:
+        """A stored result (related-paper graphs, AI summaries), or None if missing or too old."""
+        with self._lock:
+            row = self._conn.execute("SELECT v, at FROM cache WHERE k=?", (key,)).fetchone()
+        if not row:
+            return None
+        if max_days is not None:
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(row[1])
+            if age.total_seconds() > max_days * 86400:
+                return None
+        return json.loads(row[0])
+
+    def cache_put(self, key: str, value: Any) -> None:
+        with self._lock:
+            self._conn.execute("INSERT OR REPLACE INTO cache (k, v, at) VALUES (?, ?, ?)",
+                               (key, json.dumps(value, default=str), _now()))
+            self._conn.commit()
+
     def save_paper(self, paper) -> None:
         with self._lock:
             row = self._conn.execute("SELECT pdf_path FROM papers WHERE key=?", (paper.key,)).fetchone()

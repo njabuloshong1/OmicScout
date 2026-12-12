@@ -69,3 +69,12 @@ def test_cancer_genomics_live(name):
     if name == "gdc":
         src.list_files(hits[0])
         assert hits[0].files
+
+
+def test_related_graph_live():
+    from omicscout import related
+    g = related.build("10.1038/s41467-023-43458-x", n=15)
+    assert g["nodes"][0]["seed"] and len(g["nodes"]) > 5
+    titles = " ".join(n["title"].lower() for n in g["nodes"][1:])
+    assert "spatial" in titles
+    assert g["edges"] and g["prior"]

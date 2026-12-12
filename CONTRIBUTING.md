@@ -7,7 +7,9 @@ Thanks for helping. The project aims to stay easy to install (searching needs no
 ```
 src/omicscout/
   query.py       plain-language request -> structured Query (rule-based): data type, platform, tissue, filters
-  llm.py         optional LLM refinement, validated against vocab.py
+  llm.py         optional AI model: provider settings (free and paid), paper summaries, request refinement
+  keypoints.py   key points from abstracts without AI (structured sections or scored sentences)
+  related.py     related-papers graph from OpenAlex citations (co-citation + bibliographic coupling)
   vocab.py       platforms, species, tissues, conditions, data types and their synonyms
   config.py      settings from OMICSCOUT_* (or legacy SDA_*) environment variables
   sources/       one module per data source: GEO, Zenodo, Figshare, BioStudies, Dryad, CELLxGENE,

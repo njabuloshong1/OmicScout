@@ -64,6 +64,18 @@
   .empty { color: var(--muted); padding: 30px 0; text-align: center; }
   img.fig { max-width: 100%; border-radius: 6px; margin: 6px 0; border: 1px solid var(--line); }
   .hidden { display: none; }
+  .kp { font-size: 13.5px; background: var(--bg); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+  .kp ul { margin: 6px 0; padding-left: 18px; } .kp p { margin: 4px 0; }
+  .kp .src { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .relgrid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+  @media (max-width: 1000px) { .relgrid { grid-template-columns: 1fr; } }
+  #rsvg { width: 100%; height: 600px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  #rsvg circle { cursor: pointer; } #rsvg text { font-size: 10.5px; fill: var(--muted); pointer-events: none; }
+  .rlist div { padding: 6px 8px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+  .rlist div:hover, .rlist div.sel { background: var(--accent-soft); }
+  .side { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; max-height: 600px; overflow: auto; }
+  .set label.blk { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 14px; }
+  .set input, .set select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 14px; background: var(--panel); color: var(--ink); min-width: 320px; }
   a { color: var(--accent); }
   .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -76,7 +88,9 @@
   <button data-tab="papers">Papers</button>
   <button data-tab="local">Inspect a local folder</button>
   <button data-tab="view">View tissue</button>
+  <button data-tab="related">Related papers</button>
   <button data-tab="catalog">My catalog</button>
+  <button data-tab="settings" style="margin-left:auto">Settings</button>
 </nav>
 <main>
   <section id="tab-find">
@@ -109,6 +123,44 @@
     </div>
     <div id="pstatus"></div>
     <div id="presults"></div>
+  </section>
+
+  <section id="tab-related" class="hidden">
+    <p class="meta">Papers similar to one paper, found the way Connected Papers does it: two papers are close when other papers
+      cite them together (co-citation) or when they cite the same earlier work (bibliographic coupling). No AI is used; the citation data comes from OpenAlex.</p>
+    <div class="search">
+      <input id="rq" placeholder="DOI, PMID or title of the starting paper, e.g. 10.1038/s41467-023-43458-x">
+      <select id="rn" style="padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)"><option value="20">20 papers</option><option value="30" selected>30 papers</option><option value="45">45 papers</option></select>
+      <button class="primary" id="rgo">Build graph</button>
+    </div>
+    <div id="rstatus" style="margin-top:12px"></div>
+    <div id="rbody" class="hidden">
+      <div class="relgrid">
+        <div><svg id="rsvg" viewBox="0 0 900 600"></svg>
+          <div class="legend">Circle size: times cited · color: publication year (lighter = older) · lines: stronger similarity is darker · ringed circle: starting paper. Drag to rearrange.</div></div>
+        <div class="side"><div id="rdetail"></div><h3 style="font-size:14px;margin:14px 0 4px">All papers, most similar first</h3><div class="rlist" id="rlist"></div></div>
+      </div>
+      <div class="layout" style="margin-top:14px">
+        <div><h3 style="font-size:15px">Prior works <span class="meta">older papers many of these cite</span></h3><div class="rlist" id="rprior"></div></div>
+        <div><h3 style="font-size:15px">Derivative works <span class="meta">newer papers citing many of these</span></h3><div class="rlist" id="rderiv"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="hidden set">
+    <h2 style="font-size:17px;margin:0 0 4px">AI model (optional)</h2>
+    <p class="meta" style="max-width:760px">Used for <b>AI summaries</b> of papers and to read unusual search requests. Everything else, including
+      <b>Key points</b> (the authors' own sentences picked by rules), works without it. Free choices need no payment; paid choices need your own API key and are billed by that provider.</p>
+    <label class="blk" for="sprov">Provider</label><select id="sprov"></select>
+    <div id="shelp" class="meta" style="max-width:760px;margin-top:6px"></div>
+    <div id="skeyrow"><label class="blk" for="skey">API key</label><input id="skey" type="password" autocomplete="off">
+      <div class="meta" id="skeynote"></div></div>
+    <div id="surlrow"><label class="blk" for="surl">Server address</label><input id="surl"></div>
+    <div id="smodelrow"><label class="blk" for="smodel">Model</label><input id="smodel" list="smodels"><datalist id="smodels"></datalist>
+      <button class="ghost" id="slist" style="margin-left:6px">List available models</button></div>
+    <div class="row" style="margin-top:16px"><button class="primary" id="ssave" style="padding:8px 16px">Save</button><button class="ghost" id="stest">Save and test</button></div>
+    <div id="sstatus"></div>
+    <p class="meta" id="sfile" style="margin-top:18px;max-width:760px"></p>
   </section>
 
   <section id="tab-local" class="hidden">
@@ -159,11 +211,12 @@ let current = null;
 
 EXAMPLES.forEach(e => { const b = document.createElement("button"); b.className = "chip"; b.textContent = e; b.onclick = () => { $("#q").value = e; search(); }; $("#examples").append(b); });
 $("#sources").innerHTML = SOURCES.map(([k,l]) => `<label><input type="checkbox" value="${k}" checked> ${l}</label>`).join("") +
-  `<label title="Uses an LLM to read your request if an API key is set"><input type="checkbox" id="llm" checked> LLM assist (if configured)</label>`;
+  `<label title="Lets the AI model chosen in Settings help read your request"><input type="checkbox" id="llm" checked> AI assist (if set up in Settings)</label>`;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["find","papers","local","view","catalog"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["find","papers","related","local","view","catalog","settings"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "catalog") loadCatalog();
+  if (b.dataset.tab === "settings") loadSettings();
 });
 $("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") search(); };
 
@@ -290,13 +343,16 @@ function paperCard(p) {
     <div class="meta">${first} · ${esc(p.journal)} ${p.year||""} · <a href="${esc(p.url)}" target="_blank" rel="noopener">open ↗</a></div>
     <div class="tags"><span class="tag ${oa ? "verified" : "inferred"}">${oa ? "open access" : "may be paywalled"}</span>${acc ? `<span class="tag reported">data: ${acc}</span>` : ""}</div>
     ${p.abstract ? `<details><summary class="meta">Abstract</summary><p style="font-size:13.5px">${esc(p.abstract)}</p></details>` : ""}
-    <div class="row">${oa ? `<button class="ghost pdf">Download PDF</button>` : ""}<button class="ghost data">Datasets in this paper</button>
+    <div class="row"><button class="ghost kpb">Key points</button><button class="ghost aib">AI summary</button><button class="ghost relb">Related papers</button>${oa ? `<button class="ghost pdf">Download PDF</button>` : ""}<button class="ghost data">Datasets in this paper</button>
       ${p.pdf_path ? `<a href="/file?path=${encodeURIComponent(p.pdf_path)}" target="_blank">open PDF</a>` : ""}</div>
     <div class="pout"></div></div>`;
 }
 function wirePapers(root) {
   root.querySelectorAll(".card[data-key]").forEach(c => {
     const key = c.dataset.key, out = c.querySelector(".pout");
+    c.querySelector(".kpb").onclick = () => keyPoints(key, out);
+    c.querySelector(".aib").onclick = () => aiSummary(key, out);
+    c.querySelector(".relb").onclick = () => openRelated(key);
     const pdf = c.querySelector(".pdf");
     if (pdf) pdf.onclick = async () => {
       out.innerHTML = `<span class="spinner"></span> Fetching PDF…`;
@@ -470,6 +526,167 @@ function render() {
   cv.addEventListener("dblclick", () => { V.zoom = 1; V.ox = 0; V.oy = 0; render(); });
   window.addEventListener("resize", render);
 })();
+
+// ---------------------------------------------------------------- key points and AI summaries
+let LLM = null;
+async function llmInfo(force) { if (!LLM || force) LLM = await api("/api/llm/settings"); return LLM; }
+function goSettings() { document.querySelector('nav button[data-tab="settings"]').click(); }
+async function keyPoints(key, out) {
+  out.innerHTML = `<span class="spinner"></span> Reading the abstract…`;
+  try { const k = await api(`/api/keypoints?key=${encodeURIComponent(key)}`);
+    let body = "";
+    if (Object.keys(k.sections).length) body = Object.entries(k.sections).map(([n,t]) => `<p><b>${esc(n)}:</b> ${esc(t)}</p>`).join("");
+    else if (k.points.length) body = `<ul>${k.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>`;
+    else body = `<p>${esc(k.note || "No abstract to read.")}</p>`;
+    out.innerHTML = `<div class="kp"><b>Key points</b>${body}${k.tags.length ? `<div class="tags">${k.tags.map(t => `<span class="tag reported">${esc(t)}</span>`).join("")}</div>` : ""}
+      <div class="src">The authors' own sentences from the abstract, picked by rules (no AI).</div></div>`;
+  } catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+async function aiSummary(key, out, refresh) {
+  const info = await llmInfo();
+  if (!info.settings.enabled) {
+    out.innerHTML = `<div class="kp">No AI model is set up yet. Free options include Ollama (on your computer), Groq, Gemini and OpenRouter.
+      <div class="row"><button class="ghost gos">Open Settings</button><button class="ghost kp2">Show key points instead</button></div></div>`;
+    out.querySelector(".gos").onclick = goSettings; out.querySelector(".kp2").onclick = () => keyPoints(key, out); return;
+  }
+  out.innerHTML = `<span class="spinner"></span> Asking ${esc(info.settings.provider)} (${esc(info.settings.model)})… this can take up to a minute.`;
+  try { const s = await api("/api/summarize", {key, fulltext: true, refresh: !!refresh});
+    const extra = ["methods","data","limitations"].filter(k => s[k]).map(k => `<p><b>${k[0].toUpperCase()+k.slice(1)}:</b> ${esc(s[k])}</p>`).join("");
+    out.innerHTML = `<div class="kp"><b>AI summary</b><p>${esc(s.one_sentence || "")}</p>
+      ${(s.key_points||[]).length ? `<ul>${s.key_points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${extra}
+      <div class="src">Written by ${esc(s.provider)} / ${esc(s.model)} from the ${esc((s.source||"abstract").toLowerCase())}. AI can get details wrong: check against the paper.
+      <a href="#" class="redo">Regenerate</a></div></div>`;
+    out.querySelector(".redo").onclick = ev => { ev.preventDefault(); aiSummary(key, out, true); };
+  } catch (e) { out.innerHTML = `<div class="warn">AI summary failed: ${esc(e.message)}</div>`; }
+}
+
+// ---------------------------------------------------------------- related papers graph
+let REL = null, relSel = null;
+function openRelated(key) { document.querySelector('nav button[data-tab="related"]').click(); $("#rq").value = key.replace(/^doi:/, ""); buildRelated(); }
+async function buildRelated(refresh) {
+  const q = $("#rq").value.trim(); if (!q) return;
+  $("#rstatus").innerHTML = `<p><span class="spinner"></span> Reading citations from OpenAlex… usually 5 to 30 seconds.</p>`; $("#rbody").classList.add("hidden");
+  try {
+    REL = await api(`/api/related?key=${encodeURIComponent(q)}&n=${$("#rn").value}${refresh ? "&refresh=1" : ""}`);
+    const s = REL.stats, seed = REL.nodes[0];
+    $("#rstatus").innerHTML = `<div class="understood">Starting paper: <b>${esc(seed.title)}</b> (${seed.year||""})<br>
+      <span class="meta">Compared ${s.candidates.toLocaleString()} candidate papers using ${s.citing_sampled} of its ${s.citing_total.toLocaleString()} citing papers and its ${s.references} references.
+      <a href="#" id="rref">Rebuild</a></span></div>`;
+    $("#rref").onclick = ev => { ev.preventDefault(); buildRelated(true); };
+    $("#rbody").classList.remove("hidden");
+    drawGraph(); relList(); relSelect(seed.openalex_id);
+  } catch (e) { $("#rstatus").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+$("#rgo").onclick = () => buildRelated(); $("#rq").onkeydown = e => { if (e.key === "Enter") buildRelated(); };
+const firstAuthor = d => d.authors && d.authors.length ? d.authors[0].split(" ").slice(-1)[0] + (d.authors.length > 1 ? " et al." : "") : "";
+function yearColor(y, lo, hi) { const t = hi > lo ? (y - lo) / (hi - lo) : 1; const a = [207,229,231], b = [18,70,76];
+  return `rgb(${a.map((v,i) => Math.round(v + (b[i]-v)*t)).join(",")})`; }
+function drawGraph() {
+  const W = 900, H = 600, nodes = REL.nodes.map((d, i) => ({...d, i})), idx = {};
+  nodes.forEach(n => idx[n.openalex_id] = n);
+  const edges = REL.edges.filter(e => idx[e.a] && idx[e.b]).map(e => ({s: idx[e.a], t: idx[e.b], w: e.w}));
+  const maxW = Math.max(...edges.map(e => e.w), 0.01);
+  nodes.forEach((n, i) => { const a = 2 * Math.PI * i / nodes.length; n.x = W/2 + (n.seed ? 0 : 220 * Math.cos(a)); n.y = H/2 + (n.seed ? 0 : 200 * Math.sin(a)); n.vx = n.vy = 0;
+    n.r = Math.max(5, Math.min(24, 3 + 2.6 * Math.log(1 + (n.cited_by || 0)))); });
+  for (let it = 0; it < 500; it++) {
+    const cool = 1 - it / 500;
+    for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+      const A = nodes[a], B = nodes[b]; let dx = A.x - B.x, dy = A.y - B.y, d2 = dx*dx + dy*dy + 0.01, d = Math.sqrt(d2);
+      const f = 2600 / d2 + (d < A.r + B.r + 14 ? 2 : 0); dx /= d; dy /= d; A.vx += dx*f; A.vy += dy*f; B.vx -= dx*f; B.vy -= dy*f; }
+    edges.forEach(e => { const L = 70 + 230 * (1 - e.w / maxW); let dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, d = Math.sqrt(dx*dx + dy*dy) + 0.01;
+      const f = (d - L) * 0.012 * (0.4 + e.w / maxW); dx /= d; dy /= d; e.s.vx += dx*f; e.s.vy += dy*f; e.t.vx -= dx*f; e.t.vy -= dy*f; });
+    nodes.forEach(n => { n.vx += (W/2 - n.x) * 0.004; n.vy += (H/2 - n.y) * 0.004;
+      if (n.seed) { n.x = W/2; n.y = H/2; n.vx = n.vy = 0; return; }
+      const v = Math.min(12, Math.hypot(n.vx, n.vy)) * cool, ang = Math.atan2(n.vy, n.vx);
+      n.x = Math.max(n.r + 4, Math.min(W - n.r - 4, n.x + v * Math.cos(ang))); n.y = Math.max(n.r + 4, Math.min(H - n.r - 16, n.y + v * Math.sin(ang))); n.vx *= 0.5; n.vy *= 0.5; });
+  }
+  // stretch the layout to fill the panel, keeping the starting paper in the middle
+  const others = nodes.filter(n => !n.seed);
+  if (others.length) {
+    const sx = Math.max(...others.map(n => Math.abs(n.x - W/2) + n.r)), sy = Math.max(...others.map(n => Math.abs(n.y - H/2) + n.r));
+    const kx = (W/2 - 40) / Math.max(sx, 1), ky = (H/2 - 30) / Math.max(sy, 1), k = Math.min(kx, ky * 1.25);
+    others.forEach(n => { n.x = W/2 + (n.x - W/2) * k; n.y = Math.max(n.r + 4, Math.min(H - n.r - 16, H/2 + (n.y - H/2) * Math.min(k, ky))); });
+  }
+  const years = nodes.map(n => n.year).filter(Boolean), lo = Math.min(...years), hi = Math.max(...years);
+  const svg = $("#rsvg");
+  const render = () => {
+    svg.innerHTML = edges.map(e => `<line x1="${e.s.x}" y1="${e.s.y}" x2="${e.t.x}" y2="${e.t.y}" stroke="var(--accent)" stroke-opacity="${(0.08 + 0.5 * e.w / maxW).toFixed(2)}" stroke-width="${(0.6 + 1.8 * e.w / maxW).toFixed(1)}"/>`).join("") +
+      nodes.map(n => `<circle data-id="${esc(n.openalex_id)}" cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.year ? yearColor(n.year, lo, hi) : "#999"}" stroke="${relSel === n.openalex_id ? "var(--warn)" : (n.seed ? "var(--ink)" : "var(--panel)")}" stroke-width="${relSel === n.openalex_id || n.seed ? 3 : 1}"><title>${esc(n.title)}</title></circle>`).join("") +
+      nodes.map(n => `<text x="${n.x}" y="${n.y + n.r + 11}" text-anchor="middle">${esc(firstAuthor(n).replace(" et al.", ""))} ${n.year||""}</text>`).join("");
+  };
+  render(); drawGraph.render = render;
+  let drag = null;
+  const pt = ev => { const r = svg.getBoundingClientRect(); return {x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height}; };
+  svg.onmousedown = ev => { const id = ev.target.dataset && ev.target.dataset.id; if (id) { drag = {n: idx[id], moved: false}; ev.preventDefault(); } };
+  svg.onmousemove = ev => { if (!drag) return; const p = pt(ev); drag.n.x = p.x; drag.n.y = p.y; drag.moved = true; render(); };
+  window.onmouseup = () => { if (drag && !drag.moved) relSelect(drag.n.openalex_id); drag = null; };
+}
+function relRow(d, extra) { return `<div data-id="${esc(d.openalex_id)}"><b>${esc(firstAuthor(d))} ${d.year||""}</b> ${extra||""}<br>${esc(d.title)}</div>`; }
+function relList() {
+  $("#rlist").innerHTML = REL.nodes.slice(1).sort((a,b) => b.similarity - a.similarity).map(d => relRow(d, `<span class="meta">similarity ${d.similarity.toFixed(2)}</span>`)).join("");
+  $("#rprior").innerHTML = REL.prior.length ? REL.prior.map(d => relRow(d, `<span class="meta">cited by ${d.graph_citations} of these</span>`)).join("") : `<p class="meta">None found.</p>`;
+  $("#rderiv").innerHTML = REL.derivative.length ? REL.derivative.map(d => relRow(d, `<span class="meta">cites ${d.graph_citations} of these</span>`)).join("") : `<p class="meta">None found.</p>`;
+  document.querySelectorAll("#tab-related .rlist div[data-id]").forEach(el => el.onclick = () => relSelect(el.dataset.id));
+}
+function relSelect(id) {
+  const d = [...REL.nodes, ...REL.prior, ...REL.derivative].find(x => x.openalex_id === id); if (!d) return;
+  relSel = id; if (drawGraph.render) drawGraph.render();
+  document.querySelectorAll("#tab-related .rlist div").forEach(el => el.classList.toggle("sel", el.dataset.id === id));
+  const why = d.seed ? `<span class="tag verified">starting paper</span>` : d.similarity != null ?
+    `<span class="tag reported">co-citation ${d.cocitation.toFixed(2)}</span><span class="tag reported">shared references ${d.coupling.toFixed(2)}</span>` : "";
+  $("#rdetail").innerHTML = `<h3 style="font-size:15px;margin:0 0 4px">${esc(d.title)}</h3>
+    <div class="meta">${esc(d.authors.slice(0,3).join(", "))}${d.authors.length > 3 ? " et al." : ""} · ${esc(d.journal)} ${d.year||""} · cited ${(d.cited_by||0).toLocaleString()}× · <a href="${esc(d.url)}" target="_blank" rel="noopener">open ↗</a></div>
+    <div class="tags">${why}</div>
+    <div class="row"><button class="ghost rk">Key points</button><button class="ghost ra">AI summary</button>${d.seed ? "" : `<button class="ghost rb">Graph from this paper</button>`}</div><div id="rout"></div>`;
+  const out = $("#rout");
+  $("#rdetail .rk").onclick = () => keyPoints(d.key, out);
+  $("#rdetail .ra").onclick = () => aiSummary(d.key, out);
+  const rb = $("#rdetail .rb"); if (rb) rb.onclick = () => { $("#rq").value = d.doi || d.openalex_id; buildRelated(); };
+}
+
+// ---------------------------------------------------------------- settings
+async function loadSettings() {
+  const info = await llmInfo(true), s = info.settings, P = info.providers;
+  const group = (tier, label) => `<optgroup label="${label}">` + Object.entries(P).filter(([,p]) => p.tier === tier)
+    .map(([k,p]) => `<option value="${k}">${esc(p.label)}</option>`).join("") + `</optgroup>`;
+  $("#sprov").innerHTML = `<option value="none">Off (no AI)</option>` + group("free", "Free") + group("paid", "Paid (your own API key)") + group("other", "Other");
+  $("#sprov").value = s.provider; $("#smodel").value = s.model; $("#surl").value = s.base_url; $("#skey").value = "";
+  $("#sfile").textContent = `Settings are saved on this computer only (${s.file}). Your key is sent only to the provider you choose.`;
+  provChanged(true);
+}
+function provChanged(initial) {
+  const P = LLM.providers, k = $("#sprov").value, p = P[k], s = LLM.settings, same = k === s.provider;
+  $("#shelp").innerHTML = esc(p.help) + (p.key_url ? ` <a href="${esc(p.key_url)}" target="_blank" rel="noopener">${p.tier === "paid" ? "Get an API key" : "Get a free key"} ↗</a>` : "");
+  if (!initial) { $("#smodel").value = p.model; $("#surl").value = p.base_url; }
+  $("#skeyrow").classList.toggle("hidden", !(p.needs_key || k === "custom"));
+  $("#skeynote").textContent = same && s.has_key ? `A key is saved (${s.key_hint}). Leave this empty to keep it.` : (p.tier === "paid" ? "Required. Usage is billed to your account." : (k === "custom" ? "Only if your server needs one." : "Required (free)."));
+  $("#surlrow").classList.toggle("hidden", !(k === "ollama" || k === "custom"));
+  $("#smodelrow").classList.toggle("hidden", k === "none");
+  $("#sstatus").innerHTML = "";
+}
+$("#sprov").onchange = () => provChanged(false);
+async function saveSettings() {
+  const key = $("#skey").value.trim();
+  LLM = await api("/api/llm/settings", {provider: $("#sprov").value, model: $("#smodel").value.trim(), base_url: $("#surl").value.trim(), api_key: key ? key : null});
+  $("#skey").value = ""; provChanged(true);
+  const s = LLM.settings;
+  $("#sstatus").innerHTML = s.provider === "none" ? `<p class="meta">AI is off.</p>` : s.enabled ? `<p style="color:var(--ok)">Saved: ${esc(s.provider)} / ${esc(s.model)}.</p>` : `<div class="warn">Saved, but an API key is still needed.</div>`;
+  return s;
+}
+$("#ssave").onclick = () => saveSettings().catch(e => $("#sstatus").innerHTML = `<div class="warn">${esc(e.message)}</div>`);
+$("#stest").onclick = async () => {
+  try { const s = await saveSettings(); if (!s.enabled) return;
+    $("#sstatus").innerHTML = `<p><span class="spinner"></span> Testing…</p>`;
+    const r = await api("/api/llm/test", {});
+    $("#sstatus").innerHTML = `<p style="color:var(--ok)">Working: ${esc(r.provider)} / ${esc(r.model)} replied "${esc(r.reply)}".</p>`;
+  } catch (e) { $("#sstatus").innerHTML = `<div class="warn">Not working: ${esc(e.message)}</div>`; }
+};
+$("#slist").onclick = async () => {
+  try { await saveSettings(); $("#sstatus").innerHTML = `<p><span class="spinner"></span> Asking the provider for its models…</p>`;
+    const r = await api("/api/llm/models"); $("#smodels").innerHTML = r.models.map(m => `<option value="${esc(m)}">`).join("");
+    $("#sstatus").innerHTML = `<p class="meta">${r.models.length} models found. Click the Model box to pick one, then Save.</p>`;
+  } catch (e) { $("#sstatus").innerHTML = `<div class="warn">Could not list models: ${esc(e.message)}</div>`; }
+};
 </script>
 </body>
 </html>

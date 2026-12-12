@@ -54,8 +54,10 @@ def _job(fn, *args, **kwargs) -> str:
 class App:
     def __init__(self, home: Optional[Path] = None):
         from ..viewer import ViewCache
+        from .. import llm
         self.catalog = Catalog(home)
         self.views = ViewCache()
+        llm.set_home(self.catalog.home)
 
     def search(self, params: Dict[str, str]) -> Dict[str, Any]:
         sources = [s for s in params.get("sources", "").split(",") if s] or None
@@ -99,6 +101,43 @@ class App:
         path = P.download_pdf(p, self.catalog.papers_dir, log=log.append)
         self.catalog.save_paper(p)
         return {"pdf": str(path) if path else None, "log": log}
+
+    def _paper(self, key: str):
+        from .. import papers as P
+        p = self.catalog.get_paper(key) or P.lookup_any(key)
+        if not p:
+            raise KeyError(key)
+        return p
+
+    def related(self, params: Dict[str, str]) -> Dict[str, Any]:
+        from .. import related as R
+        ident = params.get("key") or params.get("q") or ""
+        if not ident.strip():
+            raise KeyError("give a paper (DOI, PMID, title words or OpenAlex id)")
+        ck = "related:" + ident.strip().lower() + ":" + params.get("n", "30")
+        graph = None if params.get("refresh") == "1" else self.catalog.cache_get(ck, max_days=30)
+        if graph is None:
+            graph = R.build(ident, n=int(params.get("n", 30)))
+            self.catalog.cache_put(ck, graph)
+        for p in R.papers_of(graph):
+            self.catalog.save_paper(p)
+        return graph
+
+    def key_points(self, key: str) -> Dict[str, Any]:
+        from ..keypoints import key_points
+        return key_points(self._paper(key))
+
+    def summarize(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        from .. import llm
+        p = self._paper(body["key"])
+        s = llm.settings()
+        ck = f"summary:{p.key}:{s['provider']}:{s['model']}:{int(bool(body.get('fulltext', True)))}"
+        cached = None if body.get("refresh") else self.catalog.cache_get(ck)
+        if cached:
+            return cached
+        out = llm.summarize(p, use_fulltext=bool(body.get("fulltext", True)))
+        self.catalog.cache_put(ck, out)
+        return out
 
     def links(self, uid: str) -> Dict[str, Any]:
         from .. import papers as P
@@ -203,6 +242,16 @@ def make_handler(app: App):
                     return self._json(app.papers(q))
                 if url.path == "/api/paper/datasets":
                     return self._json(app.paper_datasets(q["key"]))
+                if url.path == "/api/related":
+                    return self._json(app.related(q))
+                if url.path == "/api/keypoints":
+                    return self._json(app.key_points(q["key"]))
+                if url.path == "/api/llm/settings":
+                    from .. import llm
+                    return self._json(llm.public_settings())
+                if url.path == "/api/llm/models":
+                    from .. import llm
+                    return self._json({"models": llm.list_models()})
                 if url.path == "/api/links":
                     return self._json(app.links(q["id"]))
                 if url.path == "/api/bibtex":
@@ -227,13 +276,16 @@ def make_handler(app: App):
                     ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
                     return self._send(200, p.read_bytes(), ctype)
                 self._json({"error": "not found"}, 404)
-            except KeyError as exc:
+            except (KeyError, LookupError) as exc:
                 self._json({"error": str(exc.args[0]) if exc.args else "not found"}, 404)
             except Exception as exc:
                 self._json({"error": str(exc)}, 500)
 
         def do_POST(self):
             url = urllib.parse.urlparse(self.path)
+            origin = self.headers.get("Origin")
+            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+                return self._json({"error": "requests from other websites are not allowed"}, 403)
             try:
                 body = self._body()
                 if url.path == "/api/plan":
@@ -244,6 +296,15 @@ def make_handler(app: App):
                     return self._json({"job": app.start_inspect(body)})
                 if url.path == "/api/paper/download":
                     return self._json(app.paper_download(body))
+                if url.path == "/api/summarize":
+                    return self._json(app.summarize(body))
+                if url.path == "/api/llm/settings":
+                    from .. import llm
+                    return self._json(llm.save_settings(body.get("provider", "none"), body.get("model", ""),
+                                                        body.get("api_key"), body.get("base_url", "")))
+                if url.path == "/api/llm/test":
+                    from .. import llm
+                    return self._json(llm.test())
                 self._json({"error": "not found"}, 404)
             except Exception as exc:
                 self._json({"error": str(exc)}, 500)
