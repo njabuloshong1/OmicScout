@@ -1,7 +1,5 @@
 """GeoMx DSP reading: DCC + PKC, DCC without PKC, processed matrices, accession lookup."""
 import numpy as np
-import pytest
-
 import synth
 from omicscout import inspector
 from omicscout.agent import Agent, find_accessions
@@ -31,7 +29,6 @@ def test_geometric_mean_for_multi_probe_target(tmp_path):
     [sample] = inspector.discover(root)
     ld = inspector.load(sample)
     j = ld.genes.index(genes[0])
-    raw = {}
     from omicscout.geomx import read_dcc
     aoi, counts, _ = read_dcc(sorted(sample.geomx["dcc"])[0])
     expect = np.exp(np.mean(np.log(np.maximum([counts["RTS0000000"], counts["RTS9000003"]], 1))))

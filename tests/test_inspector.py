@@ -1,7 +1,6 @@
 """File inspection, conversion and figures on synthetic vendor outputs."""
 import anndata as ad
 import numpy as np
-import pytest
 
 import synth
 from omicscout import inspector

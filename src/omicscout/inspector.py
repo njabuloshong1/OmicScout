@@ -257,7 +257,7 @@ def _read_table(path: Path, **kw):
 
 
 def read_xenium(s: Sample) -> Loaded:
-    pd = _need("pandas")
+    _need("pandas")
     if "xenium_matrix" in s.files:
         ld = read_10x_h5(s.files["xenium_matrix"])
     elif "mtx" in s.files:

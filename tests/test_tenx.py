@@ -1,10 +1,6 @@
 """10x Genomics connector (recorded responses) and 10x Visium download layout."""
 import tarfile
 
-import numpy as np
-import pandas as pd
-import scipy.sparse as sp
-
 import synth
 from omicscout import http, inspector
 from omicscout.download import extract_archive

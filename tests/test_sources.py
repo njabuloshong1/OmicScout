@@ -1,9 +1,6 @@
 """Connector tests against recorded API responses (no network)."""
-import pytest
-
 from omicscout import http
 from omicscout.query import parse_query
-from omicscout.sources import geo as geo_mod
 from omicscout.sources.biostudies import BioStudies
 from omicscout.sources.dryad import Dryad
 from omicscout.sources.figshare import Figshare

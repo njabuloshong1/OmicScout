@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from .config import env
 import json
-import os
 import sqlite3
 import threading
 from datetime import datetime, timezone

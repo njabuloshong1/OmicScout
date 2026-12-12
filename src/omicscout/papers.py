@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from .config import env
 import re
-import os
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed

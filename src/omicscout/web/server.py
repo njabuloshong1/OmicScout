@@ -55,7 +55,6 @@ class App:
     def __init__(self, home: Optional[Path] = None):
         from ..viewer import ViewCache
         self.catalog = Catalog(home)
-        self.lock = threading.Lock()
         self.views = ViewCache()
 
     def search(self, params: Dict[str, str]) -> Dict[str, Any]:

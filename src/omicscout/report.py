@@ -34,7 +34,7 @@ def metadata_table(ds: Dataset) -> List[str]:
 
 def search_markdown(result) -> str:
     q = result.query
-    out = [f"# OmicScout search", "",
+    out = ["# OmicScout search", "",
            f"**Request:** {q.text}  ", f"**Understood as:** {q.describe()} (parsed by {q.parsed_by})  ",
            f"**Searched:** {', '.join(result.searched)}  ", f"**Run:** {datetime.now():%Y-%m-%d %H:%M}", ""]
     for name, err in result.errors.items():
