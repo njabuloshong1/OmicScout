@@ -64,6 +64,15 @@
   .empty { color: var(--muted); padding: 30px 0; text-align: center; }
   img.fig { max-width: 100%; border-radius: 6px; margin: 6px 0; border: 1px solid var(--line); }
   .hidden { display: none; }
+  .chip { border: 1px solid var(--line); border-radius: 14px; padding: 3px 11px; font-size: 12.5px; background: var(--panel); color: var(--muted); cursor: pointer; font: inherit; font-size: 12.5px; }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .libbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .seg button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .seg button + button { border-left: 0; } .seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .refs { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; font-size: 13.5px; margin-top: 10px; }
+  .refs p { margin: 0 0 8px; padding-left: 2em; text-indent: -2em; }
+  .mine-note { width: 100%; min-height: 38px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; background: var(--panel); color: var(--ink); resize: vertical; }
   .kp { font-size: 13.5px; background: var(--bg); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
   .kp ul { margin: 6px 0; padding-left: 18px; } .kp p { margin: 4px 0; }
   .kp .src { font-size: 12px; color: var(--muted); margin-top: 6px; }
@@ -88,6 +97,7 @@
   <button data-tab="papers">Papers</button>
   <button data-tab="local">Inspect a local folder</button>
   <button data-tab="view">View tissue</button>
+  <button data-tab="mine">My papers</button>
   <button data-tab="related">Related papers</button>
   <button data-tab="catalog">My catalog</button>
   <button data-tab="settings" style="margin-left:auto">Settings</button>
@@ -123,6 +133,31 @@
     </div>
     <div id="pstatus"></div>
     <div id="presults"></div>
+  </section>
+
+  <section id="tab-mine" class="hidden">
+    <p class="meta">Your reading list. Mark papers anywhere in OmicScout as <b>To read</b>, <b>Read</b> or <b>To cite</b>. Papers marked To cite become your reference list: copy it in your citation style or export it for Zotero, EndNote, Mendeley or LaTeX.</p>
+    <div class="search">
+      <input id="madd" placeholder="Add a paper by DOI, PMID or title, e.g. 10.1038/s41467-023-43458-x">
+      <button class="ghost" id="maddread">Add: To read</button><button class="primary" id="maddcite">Add: To cite</button>
+    </div>
+    <div class="row" style="margin-top:14px;gap:12px;align-items:center">
+      <div class="seg" id="mfilter"><button data-f="" class="on">All</button><button data-f="to_read">To read</button><button data-f="read">Read</button><button data-f="cite">To cite</button></div>
+      <select id="mproj" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)"><option value="">All projects</option></select>
+      <input id="mq" placeholder="Search titles and notes" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-width:220px">
+    </div>
+    <div class="refs" id="mcitebox">
+      <div class="row" style="align-items:center;gap:8px;margin:0">
+        <b>References</b>
+        <select id="mstyle" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)">
+          <option value="apa">APA 7th</option><option value="vancouver">Vancouver</option><option value="ieee">IEEE</option><option value="nature">Nature</option><option value="harvard">Harvard</option></select>
+        <button class="ghost" id="mshow">Show reference list</button><button class="ghost" id="mcopy">Copy reference list</button>
+        <button class="ghost" id="mbib">Export BibTeX</button><button class="ghost" id="mris">Export RIS</button><button class="ghost" id="mtxt">Export text</button>
+      </div>
+      <div class="meta" id="mscope" style="margin-top:6px"></div>
+      <div id="mrefs"></div>
+    </div>
+    <div id="mlist" style="margin-top:12px"></div><datalist id="mprojects"></datalist>
   </section>
 
   <section id="tab-related" class="hidden">
@@ -224,9 +259,10 @@ $("#sources").innerHTML = SOURCES.map(([k,l]) => `<label><input type="checkbox" 
   `<label title="Lets the AI model chosen in Settings help read your request"><input type="checkbox" id="llm" checked> AI assist (if set up in Settings)</label>`;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["find","papers","related","local","view","catalog","settings"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["find","papers","mine","related","local","view","catalog","settings"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "catalog") loadCatalog();
   if (b.dataset.tab === "settings") loadSettings();
+  if (b.dataset.tab === "mine") loadMine();
 });
 $("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") search(); };
 
@@ -352,6 +388,7 @@ function paperCard(p) {
     <h3>${esc(p.title)}</h3>
     <div class="meta">${first} · ${esc(p.journal)} ${p.year||""} · <a href="${esc(p.url)}" target="_blank" rel="noopener">open ↗</a></div>
     <div class="tags"><span class="tag ${oa ? "verified" : "inferred"}">${oa ? "open access" : "may be paywalled"}</span>${acc ? `<span class="tag reported">data: ${acc}</span>` : ""}</div>
+    <div class="libbar" data-libkey="${esc(p.key)}">${libChips(p.lib)}</div>
     ${p.abstract ? `<details><summary class="meta">Abstract</summary><p style="font-size:13.5px">${esc(p.abstract)}</p></details>` : ""}
     <div class="row"><button class="ghost kpb">Key points</button><button class="ghost aib">AI summary</button><button class="ghost relb">Related papers</button>${oa ? `<button class="ghost pdf">Download PDF</button>` : ""}<button class="ghost data">Datasets in this paper</button>
       ${p.pdf_path ? `<a href="/file?path=${encodeURIComponent(p.pdf_path)}" target="_blank">open PDF</a>` : ""}</div>
@@ -363,6 +400,7 @@ function wirePapers(root) {
     c.querySelector(".kpb").onclick = () => keyPoints(key, out);
     c.querySelector(".aib").onclick = () => aiSummary(key, out);
     c.querySelector(".relb").onclick = () => openRelated(key);
+    wireLib(c);
     const pdf = c.querySelector(".pdf");
     if (pdf) pdf.onclick = async () => {
       out.innerHTML = `<span class="spinner"></span> Fetching PDF…`;
@@ -390,7 +428,8 @@ async function searchPapers() {
     lastPapers = d.papers;
     const errs = Object.entries(d.errors).map(([k,v]) => `<div class="warn">${esc(k)} unavailable: ${esc(v)}</div>`).join("");
     $("#pstatus").innerHTML = `<div class="understood">Searched for: <b>${esc(d.query)}</b> · ${d.papers.length} papers
-      ${d.papers.length ? `· <a href="/api/bibtex?keys=${encodeURIComponent(d.papers.map(p => p.key).join("|"))}" download="references.bib">export BibTeX</a>` : ""}${errs}</div>`;
+      ${d.papers.length ? `· <a href="#" id="pbib">export all as BibTeX</a>` : ""}${errs}</div>`;
+    if (d.papers.length) $("#pbib").onclick = ev => { ev.preventDefault(); exportRefs("bib", {keys: d.papers.map(p => p.key).join("|")}); };
     $("#presults").innerHTML = d.papers.length ? d.papers.map(paperCard).join("") : `<div class="empty">No papers found.</div>`;
     wirePapers($("#presults"));
   } catch (e) { $("#pstatus").innerHTML = `<div class="warn">Search failed: ${esc(e.message)}</div>`; }
@@ -647,8 +686,10 @@ function relSelect(id) {
   $("#rdetail").innerHTML = `<h3 style="font-size:15px;margin:0 0 4px">${esc(d.title)}</h3>
     <div class="meta">${esc(d.authors.slice(0,3).join(", "))}${d.authors.length > 3 ? " et al." : ""} · ${esc(d.journal)} ${d.year||""} · cited ${(d.cited_by||0).toLocaleString()}× · <a href="${esc(d.url)}" target="_blank" rel="noopener">open ↗</a></div>
     <div class="tags">${why}</div>
+    <div class="libbar" data-libkey="${esc(d.key)}"><span class="meta">…</span></div>
     <div class="row"><button class="ghost rk">Key points</button><button class="ghost ra">AI summary</button>${d.seed ? "" : `<button class="ghost rb">Graph from this paper</button>`}</div><div id="rout"></div>`;
   const out = $("#rout");
+  api(`/api/library/state?keys=${encodeURIComponent(d.key)}`).then(st => { const bar = $("#rdetail .libbar"); if (bar) { bar.innerHTML = libChips(st[d.key]); wireLib($("#rdetail")); } }).catch(() => {});
   $("#rdetail .rk").onclick = () => keyPoints(d.key, out);
   $("#rdetail .ra").onclick = () => aiSummary(d.key, out);
   const rb = $("#rdetail .rb"); if (rb) rb.onclick = () => { $("#rq").value = d.doi || d.openalex_id; buildRelated(); };
@@ -789,6 +830,112 @@ $("#slist").onclick = async () => {
     $("#sstatus").innerHTML = `<p class="meta">${r.models.length} models found. Click the Model box to pick one, then Save.</p>`;
   } catch (e) { $("#sstatus").innerHTML = `<div class="warn">Could not list models: ${esc(e.message)}</div>`; }
 };
+
+// ---------------------------------------------------------------- reading list and citations
+function libChips(lib) {
+  lib = lib || {status: "", cite: false};
+  return `<button class="chip ${lib.status === "to_read" ? "on" : ""}" data-act="to_read">📖 To read</button>
+    <button class="chip ${lib.status === "read" ? "on" : ""}" data-act="read">✓ Read</button>
+    <button class="chip ${lib.cite ? "on" : ""}" data-act="cite">❝ To cite</button>${lib.project ? `<span class="meta">· ${esc(lib.project)}</span>` : ""}`;
+}
+function wireLib(root) {
+  root.querySelectorAll(".libbar[data-libkey]").forEach(bar => {
+    bar.querySelectorAll(".chip").forEach(ch => ch.onclick = async () => {
+      const key = bar.dataset.libkey, act = ch.dataset.act, on = ch.classList.contains("on");
+      const body = act === "cite" ? {key, cite: !on} : {key, status: on ? "" : act};
+      try { const st = await api("/api/library", body); bar.innerHTML = libChips(st); wireLib(bar.parentElement); }
+      catch (e) { bar.insertAdjacentHTML("beforeend", `<span class="warn">${esc(e.message)}</span>`); }
+    });
+  });
+}
+let MINE = {filter: "", project: "", q: ""};
+async function loadMine() {
+  const f = MINE.filter, params = new URLSearchParams();
+  if (f === "cite") params.set("cite", "1"); else if (f) params.set("status", f);
+  if (MINE.project) params.set("project", MINE.project);
+  if (MINE.q) params.set("q", MINE.q);
+  let d; try { d = await api("/api/library?" + params); } catch (e) { $("#mlist").innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
+  const sel = $("#mproj"), cur = MINE.project;
+  sel.innerHTML = `<option value="">All projects</option>` + d.projects.map(p => `<option ${p === cur ? "selected" : ""}>${esc(p)}</option>`).join("");
+  $("#mprojects").innerHTML = d.projects.map(p => `<option value="${esc(p)}">`).join("");
+  $("#mscope").textContent = `References use the papers marked To cite${MINE.project ? ` in project "${MINE.project}"` : ""}. APA and Harvard are sorted by author; numbered styles keep the order you marked them.`;
+  $("#mlist").innerHTML = d.papers.length ? d.papers.map(mineRow).join("") :
+    `<div class="empty">${f || MINE.project || MINE.q ? "No papers match." : "No papers yet. Mark papers in the Papers or Related papers tabs, or add one above."}</div>`;
+  $("#mlist").querySelectorAll(".card[data-key]").forEach(wireMineRow);
+}
+function mineRow(p) {
+  const au = (p.authors || []);
+  return `<div class="card" style="cursor:default" data-key="${esc(p.key)}">
+    <h3>${esc(p.title)}</h3>
+    <div class="meta">${esc(au.slice(0,3).join(", "))}${au.length > 3 ? " et al." : ""} · ${esc(p.journal || "")} ${p.year || ""}${p.url ? ` · <a href="${esc(p.url)}" target="_blank" rel="noopener">open ↗</a>` : ""}${p.pdf_path ? ` · <a href="/file?path=${encodeURIComponent(p.pdf_path)}" target="_blank">PDF</a>` : ""}</div>
+    <div class="libbar" data-libkey="${esc(p.key)}">${libChips(p.lib)}</div>
+    <div class="row" style="margin-top:8px;gap:8px;align-items:center"><span class="meta">Project</span>
+      <input class="mp" list="mprojects" value="${esc(p.lib.project)}" placeholder="e.g. Thesis" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);width:180px"></div>
+    <textarea class="mine-note" placeholder="Notes (why it matters, where to cite it…)" style="margin-top:6px">${esc(p.lib.note)}</textarea>
+    <div class="row"><button class="ghost mc">Copy citation</button><button class="ghost kpb">Key points</button><button class="ghost aib">AI summary</button><button class="ghost relb">Related papers</button><button class="ghost mrm">Remove</button></div>
+    <div class="pout"></div></div>`;
+}
+function wireMineRow(c) {
+  const key = c.dataset.key, out = c.querySelector(".pout");
+  wireLib(c);
+  c.querySelector(".libbar").addEventListener("click", () => setTimeout(() => { if (MINE.filter) loadMine(); }, 300));
+  c.querySelector(".kpb").onclick = () => keyPoints(key, out);
+  c.querySelector(".aib").onclick = () => aiSummary(key, out);
+  c.querySelector(".relb").onclick = () => openRelated(key);
+  c.querySelector(".mp").onchange = async ev => { await api("/api/library", {key, project: ev.target.value}); loadMine(); };
+  c.querySelector(".mine-note").onchange = ev => api("/api/library", {key, note: ev.target.value}).catch(e => out.innerHTML = `<div class="warn">${esc(e.message)}</div>`);
+  c.querySelector(".mrm").onclick = async () => { await api("/api/library", {key, status: "", cite: false, note: ""}); loadMine(); };
+  c.querySelector(".mc").onclick = async () => {
+    out.innerHTML = `<span class="spinner"></span> Getting full details…`;
+    try { const r = await api(`/api/cite?keys=${encodeURIComponent(key)}&style=${$("#mstyle").value}`), ref = r.references[0];
+      await copyRich(ref.html, ref.text);
+      out.innerHTML = `<div class="refs"><p>${ref.html.replace(/^(\[1\] |1\. )/, "")}</p><div class="meta">Copied (${esc(r.style_name)}). In the text: ${esc(ref.in_text)}</div></div>`;
+    } catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+  };
+}
+document.querySelectorAll("#mfilter button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#mfilter button").forEach(x => x.classList.toggle("on", x === b)); MINE.filter = b.dataset.f; loadMine(); });
+$("#mproj").onchange = () => { MINE.project = $("#mproj").value; loadMine(); };
+$("#mq").oninput = () => { clearTimeout(MINE.t); MINE.t = setTimeout(() => { MINE.q = $("#mq").value.trim(); loadMine(); }, 300); };
+async function addMine(asCite) {
+  const v = $("#madd").value.trim(); if (!v) return;
+  $("#mscope").innerHTML = `<span class="spinner"></span> Looking it up…`;
+  try { const r = await api("/api/library", {key: v, ...(asCite ? {cite: true} : {status: "to_read"}), project: MINE.project || undefined});
+    $("#madd").value = ""; await loadMine(); $("#mscope").innerHTML = `<span style="color:var(--ok)">Added: ${esc(r.paper.title)}</span>`;
+  } catch (e) { $("#mscope").innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+}
+$("#maddread").onclick = () => addMine(false); $("#maddcite").onclick = () => addMine(true);
+$("#madd").onkeydown = e => { if (e.key === "Enter") addMine(true); };
+function scopeParams() { const p = {cite: "1"}; if (MINE.project) p.project = MINE.project; return p; }
+async function showRefs(copy) {
+  $("#mrefs").innerHTML = `<p class="meta"><span class="spinner"></span> Getting volume, issue and pages from Crossref…</p>`;
+  try { const r = await api("/api/cite?" + new URLSearchParams({...scopeParams(), style: $("#mstyle").value}));
+    if (!r.references.length) { $("#mrefs").innerHTML = `<p class="meta">No papers are marked To cite yet.</p>`; return; }
+    $("#mrefs").innerHTML = r.references.map(x => `<p>${x.html} <span class="meta">${esc(x.in_text)}</span></p>`).join("");
+    if (copy) { await copyRich(r.references.map(x => `<p>${x.html}</p>`).join(""), r.references.map(x => x.text).join("\n\n"));
+      $("#mrefs").insertAdjacentHTML("afterbegin", `<p style="color:var(--ok);text-indent:0;padding:0">Copied ${r.references.length} references (${esc(r.style_name)}). Paste into Word or Google Docs; italics are kept.</p>`); }
+  } catch (e) { $("#mrefs").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+$("#mshow").onclick = () => showRefs(false); $("#mcopy").onclick = () => showRefs(true);
+$("#mbib").onclick = () => exportRefs("bib", scopeParams()); $("#mris").onclick = () => exportRefs("ris", scopeParams());
+$("#mtxt").onclick = () => exportRefs("txt", {...scopeParams(), style: $("#mstyle").value});
+async function exportRefs(format, params) {
+  const r = await fetch("/api/library/export?" + new URLSearchParams({...params, format}));
+  if (!r.ok) { alertLine(`Export failed: ${(await r.json()).error}`); return; }
+  const text = await r.text(), name = {bib: "references.bib", ris: "references.ris", txt: "references.txt"}[format];
+  await saveText(name, text);
+}
+function alertLine(msg) { $("#mscope").innerHTML = `<span class="warn">${esc(msg)}</span>`; }
+async function saveText(name, text) {
+  const native = window.pywebview && window.pywebview.api && window.pywebview.api.save_file;
+  if (native) { const path = await window.pywebview.api.save_file(name, text); if (path) $("#mscope").innerHTML = `<span style="color:var(--ok)">Saved ${esc(path)}</span>`; return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type: "text/plain"})); a.download = name; a.click();
+}
+async function copyRich(htmlText, plain) {
+  try { await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([htmlText], {type: "text/html"}), "text/plain": new Blob([plain], {type: "text/plain"})})]); return; } catch (e) {}
+  try { await navigator.clipboard.writeText(plain); return; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = plain; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+}
 </script>
 </body>
 </html>

@@ -42,6 +42,7 @@ Use `--upgrade` with the same command to update.
 | Look at tissue | **View tissue** | `omicscout inspect <folder> --figures` |
 | Papers | **Papers** tab | `omicscout papers "…"` |
 | Key points / AI summary | buttons on each paper | `omicscout keypoints <doi>` / `omicscout summarize <doi>` |
+| Reading list and citations | **My papers** tab, and To read / Read / To cite on every paper | `omicscout mark`, `omicscout mylist`, `omicscout cite` |
 | Similar papers | **Related papers** tab | `omicscout related <doi>` |
 | AI model (optional) | **Settings** | `omicscout llm` |
 | What you have | **My catalog** | `omicscout catalog` |
@@ -65,6 +66,9 @@ omicscout paper 10.1038/s41467-024-xxxx --datasets              # data a paper d
 omicscout links GEO:GSE250346                                   # papers about a dataset
 omicscout related 10.1038/s41467-023-43458-x                    # similar papers, prior and derivative works
 omicscout keypoints 10.1038/s41467-023-43458-x                  # key points, no AI
+omicscout mark 10.1038/s41467-023-43458-x --cite --project Thesis  # add to your references
+omicscout cite --style apa                                      # reference list of everything marked to cite
+omicscout cite --format bib -o thesis.bib --project Thesis      # BibTeX for Zotero/LaTeX
 omicscout llm --provider groq --key -                           # set up a free AI model (key typed hidden)
 omicscout summarize 10.1038/s41467-023-43458-x                  # AI summary
 ```
@@ -92,6 +96,7 @@ The data type is read from the request (or chosen in the Data type menu, `--mode
 - **Shows the tissue:** cells at their measured positions colored by counts, any gene, the authors' labels (not ground truth) or k-means clusters (not cell types). Large datasets show a fixed random sample of 60,000 cells; single-cell data without coordinates is drawn by expression similarity (PCA) and labeled as such.
 - **Finds related papers like Connected Papers:** from one paper, a graph of the most similar papers, where two papers are close when other papers cite them together (co-citation) or when they cite the same earlier work (bibliographic coupling). It also lists *prior works* (older papers the field keeps citing) and *derivative works* (newer papers citing much of the graph). Citation data comes from OpenAlex; no AI is involved and a graph takes seconds.
 - **Gives the key points of a paper:** without AI, the authors' own sentences picked by rules (the Results and Conclusions of a structured abstract, or the most finding-like sentences), plus the platforms, tissues, diseases and accessions mentioned. With an AI model set up, a summary with key points, methods, data and limitations, read from the open-access full text when there is one; it is labeled as AI-written.
+- **Keeps a reading list and writes your references:** mark papers as *To read*, *Read* or *To cite*, with notes and a project (e.g. Thesis). The papers to cite become a reference list in APA 7th, Vancouver, IEEE, Nature or Harvard style, with volume, issue and pages completed from Crossref, ready to paste into Word (italics kept) or exported as BibTeX or RIS for Zotero, EndNote, Mendeley and LaTeX.
 - **Links papers and data both ways:** finds GEO, ArrayExpress, SRA, Zenodo, Figshare, Dryad and CELLxGENE accessions in abstracts and open-access full text, and finds the papers that describe or cite a dataset. Only legal open-access PDFs are downloaded; paywalled papers get a link for your library. Use "by Surname" or `--author` to find a person's papers.
 
 ## Supported file layouts

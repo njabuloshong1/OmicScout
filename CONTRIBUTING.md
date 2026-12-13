@@ -9,6 +9,7 @@ src/omicscout/
   query.py       plain-language request -> structured Query (rule-based): data type, platform, tissue, filters
   llm.py         optional AI model: provider settings (free and paid), paper summaries, request refinement
   storage.py     chosen folders for datasets, papers and Ollama models (settings.json)
+  cite.py        citation styles (APA, Vancouver, IEEE, Nature, Harvard), BibTeX, RIS; Crossref details
   keypoints.py   key points from abstracts without AI (structured sections or scored sentences)
   related.py     related-papers graph from OpenAlex citations (co-citation + bibliographic coupling)
   vocab.py       platforms, species, tissues, conditions, data types and their synonyms

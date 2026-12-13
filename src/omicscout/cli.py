@@ -375,6 +375,71 @@ def cmd_summarize(args) -> int:
     return 0
 
 
+def cmd_mark(args) -> int:
+    cat = _catalog(args)
+    p = _find_paper(cat, args.id)
+    if not p:
+        return 1
+    cat.save_paper(p)
+    status = {"to-read": "to_read", "read": "read", "none": ""}.get(args.status) if args.status else None
+    cite = True if args.cite else False if args.no_cite else None
+    if args.remove:
+        status, cite = "", False
+        args.note = ""
+    st = cat.mark(p.key, status=status, cite=cite, project=args.project, note=args.note)
+    if not st["in_library"]:
+        print(f"Removed from your list: {p.title}")
+        return 0
+    flags = [{"to_read": "to read", "read": "read"}.get(st["status"], "")] + (["to cite"] if st["cite"] else [])
+    print(f"{p.title}\n  {' · '.join(f for f in flags if f)}" + (f" · project {st['project']}" if st["project"] else ""))
+    return 0
+
+
+def cmd_mylist(args) -> int:
+    cat = _catalog(args)
+    status = {"to-read": "to_read", "read": "read"}.get(args.status or "", "")
+    rows = cat.library(status=status, cite=True if args.cite else None, project=args.project or "")
+    if not rows:
+        print("Your list is empty. Mark papers with: omicscout mark <doi> --status to-read  (or --cite)")
+        return 0
+    for r in rows:
+        lib = r["lib"]
+        flags = {"to_read": "to read", "read": "read"}.get(lib["status"], "") + (" · to cite" if lib["cite"] else "")
+        first = (r.get("authors") or ["?"])[0]
+        print(f"[{flags.strip(' ·'):<16}] {first.split()[-1] if first else ''} {r.get('year') or ''}: {r['title'][:80]}"
+              + (f"  ({lib['project']})" if lib["project"] else "") + f"\n{'':<19}{r['key']}"
+              + (f"\n{'':<19}note: {lib['note']}" if lib["note"] else ""))
+    return 0
+
+
+def cmd_cite(args) -> int:
+    from . import cite
+    from .papers import Paper
+    cat = _catalog(args)
+    if args.ids:
+        papers = [p for p in (_find_paper(cat, i) for i in args.ids) if p]
+    else:
+        papers = [Paper.from_dict(r) for r in reversed(cat.library(cite=True, project=args.project or ""))]
+    if not papers:
+        print("Nothing to cite. Mark papers with: omicscout mark <doi> --cite", file=sys.stderr)
+        return 1
+    for p in papers:
+        cite.enrich(p)
+        cat.save_paper(p)
+    if args.format == "bib":
+        text = cite.bibtex(papers)
+    elif args.format == "ris":
+        text = cite.ris(papers)
+    else:
+        text = "\n\n".join(r["text"] for r in cite.reference_list(papers, args.style)) + "\n"
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"Wrote {len(papers)} references to {args.output}")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_folders(args) -> int:
     from . import storage
     cat = _catalog(args)
@@ -590,6 +655,30 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("id", help="DOI, PMID or paper key")
     sp.add_argument("--abstract-only", action="store_true", help="don't read the open-access full text")
     sp.set_defaults(func=cmd_summarize)
+
+    sp = sub.add_parser("mark", help="mark a paper: to read, read, to cite; add a project or note")
+    sp.add_argument("id", help="DOI, PMID or paper key")
+    sp.add_argument("--status", choices=["to-read", "read", "none"], help="reading status")
+    sp.add_argument("--cite", action="store_true", help="add to the papers to cite")
+    sp.add_argument("--no-cite", action="store_true", help="remove from the papers to cite")
+    sp.add_argument("--project", help="project name, e.g. Thesis")
+    sp.add_argument("--note", help="a note to keep with the paper")
+    sp.add_argument("--remove", action="store_true", help="take the paper off your list")
+    sp.set_defaults(func=cmd_mark)
+
+    sp = sub.add_parser("mylist", help="your reading list")
+    sp.add_argument("--status", choices=["to-read", "read"])
+    sp.add_argument("--cite", action="store_true", help="only papers to cite")
+    sp.add_argument("--project")
+    sp.set_defaults(func=cmd_mylist)
+
+    sp = sub.add_parser("cite", help="reference list (APA, Vancouver, IEEE, Nature, Harvard) or BibTeX/RIS")
+    sp.add_argument("ids", nargs="*", help="DOIs or PMIDs; default: every paper marked to cite")
+    sp.add_argument("--style", default="apa", choices=["apa", "vancouver", "ieee", "nature", "harvard"])
+    sp.add_argument("--format", default="text", choices=["text", "bib", "ris"])
+    sp.add_argument("--project", help="only papers to cite in this project")
+    sp.add_argument("-o", "--output", help="write to a file instead of the screen")
+    sp.set_defaults(func=cmd_cite)
 
     sp = sub.add_parser("folders", help="show or change where datasets, papers and Ollama models are saved")
     sp.add_argument("--data", help="folder for downloaded datasets (empty string = default)")

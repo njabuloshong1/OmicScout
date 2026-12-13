@@ -74,7 +74,9 @@ class App:
                        sort=params.get("sort", "relevance"), author=params.get("author") or None)
         for p in res.papers:
             self.catalog.save_paper(p)
-        return {"query": res.query, "errors": res.errors, "papers": [p.to_dict() for p in res.papers]}
+        state = self.catalog.library_state([p.key for p in res.papers])
+        return {"query": res.query, "errors": res.errors,
+                "papers": [{**p.to_dict(), "lib": state.get(p.key)} for p in res.papers]}
 
     def paper_datasets(self, key: str) -> Dict[str, Any]:
         from .. import papers as P
@@ -101,6 +103,58 @@ class App:
         path = P.download_pdf(p, self.catalog.papers_dir, log=log.append)
         self.catalog.save_paper(p)
         return {"pdf": str(path) if path else None, "log": log}
+
+    def _lib_papers(self, params: Dict[str, str]):
+        """Papers chosen by explicit keys, or by reading-list filters (default: everything marked to cite)."""
+        from ..papers import Paper
+        keys = [k for k in params.get("keys", "").split("|") if k]
+        if keys:
+            papers = [self._paper(k) for k in keys]
+        else:
+            cite = {"1": True, "0": False}.get(params.get("cite", "1"))
+            rows = self.catalog.library(status=params.get("status", ""), cite=cite, project=params.get("project", ""))
+            papers = [Paper.from_dict(r) for r in reversed(rows)]  # oldest first = order you marked them
+        return papers
+
+    def citations(self, params: Dict[str, str]) -> Dict[str, Any]:
+        from .. import cite
+        style = params.get("style", "apa")
+        papers = self._lib_papers(params)
+        for p in papers:
+            if not p.enriched:
+                cite.enrich(p)
+                self.catalog.save_paper(p)
+        refs = cite.reference_list(papers, style)
+        order = {r["key"]: i for i, r in enumerate(refs, 1)}
+        for r, p in zip(refs, sorted(papers, key=lambda p: order[p.key])):
+            r["in_text"] = cite.in_text(p, style, order[p.key])
+        return {"style": style, "style_name": cite.STYLES[style], "references": refs}
+
+    def export_refs(self, params: Dict[str, str]):
+        from .. import cite
+        papers = self._lib_papers(params)
+        for p in papers:
+            if not p.enriched:
+                cite.enrich(p)
+                self.catalog.save_paper(p)
+        fmt = params.get("format", "bib")
+        if fmt == "bib":
+            return cite.bibtex(papers), "references.bib", "application/x-bibtex"
+        if fmt == "ris":
+            return cite.ris(papers), "references.ris", "application/x-research-info-systems"
+        refs = cite.reference_list(papers, params.get("style", "apa"))
+        return "\n\n".join(r["text"] for r in refs) + "\n", "references.txt", "text/plain"
+
+    def add_to_library(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        from .. import papers as P
+        ident = (body.get("key") or "").strip()
+        p = self.catalog.get_paper(ident) or P.lookup_any(ident)
+        if not p:
+            raise KeyError(f"No paper found for '{ident}'. Try its DOI or PMID.")
+        self.catalog.save_paper(p)
+        state = self.catalog.mark(p.key, status=body.get("status"), cite=body.get("cite"),
+                                  project=body.get("project"), note=body.get("note"))
+        return {**state, "paper": p.to_dict()}
 
     def storage_info(self) -> Dict[str, Any]:
         from .. import storage
@@ -271,6 +325,24 @@ def make_handler(app: App):
                     return self._json({"models": llm.list_models()})
                 if url.path == "/api/links":
                     return self._json(app.links(q["id"]))
+                if url.path == "/api/library":
+                    cite = {"1": True, "0": False}.get(q.get("cite", ""))
+                    return self._json({"papers": app.catalog.library(q.get("status", ""), cite, q.get("project", ""),
+                                                                      q.get("q", "")),
+                                       "projects": app.catalog.projects()})
+                if url.path == "/api/library/state":
+                    return self._json(app.catalog.library_state([k for k in q.get("keys", "").split("|") if k]))
+                if url.path == "/api/cite":
+                    return self._json(app.citations(q))
+                if url.path == "/api/library/export":
+                    text, name, ctype = app.export_refs(q)
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype + "; charset=utf-8")
+                    self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                    body = text.encode("utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    return self.wfile.write(body)
                 if url.path == "/api/bibtex":
                     from .. import papers as P
                     keys = [k for k in q.get("keys", "").split("|") if k]
@@ -319,6 +391,8 @@ def make_handler(app: App):
                     from .. import llm
                     return self._json(llm.save_settings(body.get("provider", "none"), body.get("model", ""),
                                                         body.get("api_key"), body.get("base_url", "")))
+                if url.path == "/api/library":
+                    return self._json(app.add_to_library(body))
                 if url.path == "/api/storage":
                     from .. import storage
                     storage.save(app.catalog.home, body.get("data_dir", ""), body.get("papers_dir", ""))

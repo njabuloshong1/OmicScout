@@ -63,6 +63,13 @@ class Paper:
     found_in: List[str] = field(default_factory=list)
     accessions: Dict[str, List[str]] = field(default_factory=dict)
     pdf_path: Optional[str] = None
+    volume: str = ""
+    issue: str = ""
+    pages: str = ""
+    author_parts: List[List[str]] = field(default_factory=list)  # [family, given] from Crossref
+    kind: str = ""  # "preprint" or ""
+    journal_abbrev: str = ""
+    enriched: bool = False
 
     @property
     def key(self) -> str:
@@ -438,22 +445,13 @@ def download_pdf(p: Paper, folder: Path, log: Callable[[str], None] = print) -> 
 
 
 def bibtex(p: Paper) -> str:
-    first = (surname(p.authors[0]) if p.authors and p.authors[0] else "anon").lower()
-    word = (re.findall(r"[A-Za-z]{4,}", p.title) or ["paper"])[0].lower()
-    key = re.sub(r"\W", "", f"{first}{p.year or ''}{word}")
-    fields = {"title": "{" + p.title + "}", "author": " and ".join(a for a in p.authors if a),
-              "journal": p.journal, "year": str(p.year or ""), "doi": p.doi or "",
-              "pmid": p.pmid or "", "url": p.url}
-    body = ",\n".join(f"  {k} = {{{v}}}" for k, v in fields.items() if v)
-    return f"@article{{{key},\n{body}\n}}\n"
+    from .cite import bibtex as _bib
+    return _bib([p])
 
 
 def ris(p: Paper) -> str:
-    lines = ["TY  - JOUR", f"TI  - {p.title}"] + [f"AU  - {a}" for a in p.authors if a]
-    for tag, val in (("JO", p.journal), ("PY", p.year), ("DO", p.doi), ("UR", p.url), ("AB", p.abstract)):
-        if val:
-            lines.append(f"{tag}  - {val}")
-    return "\n".join(lines + ["ER  - ", ""])
+    from .cite import ris as _ris
+    return _ris([p])
 
 
 # ---------------------------------------------------------------- links

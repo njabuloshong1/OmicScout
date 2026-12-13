@@ -79,6 +79,15 @@ def main(argv: Optional[list] = None) -> int:
             result = holder["window"].create_file_dialog(kind, directory=start or "")
             return result[0] if result else ""
 
+        def save_file(self, name: str, text: str) -> str:
+            kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or getattr(webview, "SAVE_DIALOG")
+            result = holder["window"].create_file_dialog(kind, save_filename=name)
+            path = result[0] if isinstance(result, (list, tuple)) else result
+            if not path:
+                return ""
+            Path(path).write_text(text, encoding="utf-8")
+            return str(path)
+
     holder["window"] = webview.create_window(f"OmicScout {__version__}", url, width=1440, height=920,
                                              min_size=(900, 600), js_api=Api())
     webview.start()

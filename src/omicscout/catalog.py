@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS downloads (
 CREATE TABLE IF NOT EXISTS papers (
     key TEXT PRIMARY KEY, title TEXT, year INTEGER, data TEXT NOT NULL, pdf_path TEXT, last_seen TEXT
 );
+CREATE TABLE IF NOT EXISTS library (
+    key TEXT PRIMARY KEY, status TEXT, cite INTEGER DEFAULT 0, project TEXT, note TEXT, added TEXT, updated TEXT
+);
 CREATE TABLE IF NOT EXISTS cache (
     k TEXT PRIMARY KEY, v TEXT NOT NULL, at TEXT
 );
@@ -194,6 +197,77 @@ class Catalog:
             "ORDER BY last_seen DESC LIMIT ?", (f"%{text}%", f"%{text}%", limit)).fetchall()
         return [dict(key=r[0], title=r[1], year=r[2], pdf=r[3] if r[3] and Path(r[3]).exists() else None,
                      last_seen=r[4]) for r in rows]
+
+    # ------------------------------------------------------------ reading list
+
+    LIB_STATUSES = ("", "to_read", "read")
+
+    def mark(self, key: str, status: Optional[str] = None, cite: Optional[bool] = None,
+             project: Optional[str] = None, note: Optional[str] = None) -> Dict[str, Any]:
+        """Set a paper's reading status (to_read / read / ''), whether to cite it, its project and note.
+        Only the arguments given change. A paper with nothing set leaves the list."""
+        if status is not None and status not in self.LIB_STATUSES:
+            raise ValueError("status must be one of: to_read, read (or empty)")
+        with self._lock:
+            row = self._conn.execute("SELECT status, cite, project, note, added FROM library WHERE key=?",
+                                     (key,)).fetchone()
+            cur = dict(zip(("status", "cite", "project", "note", "added"), row)) if row else \
+                {"status": "", "cite": 0, "project": "", "note": "", "added": _now()}
+            if status is not None:
+                cur["status"] = status
+            if cite is not None:
+                cur["cite"] = int(bool(cite))
+            if project is not None:
+                cur["project"] = project.strip()
+            if note is not None:
+                cur["note"] = note
+            if not cur["status"] and not cur["cite"] and not cur["note"]:
+                self._conn.execute("DELETE FROM library WHERE key=?", (key,))
+                self._conn.commit()
+                return {"key": key, "status": "", "cite": False, "project": "", "note": "", "in_library": False}
+            self._conn.execute("INSERT OR REPLACE INTO library VALUES (?,?,?,?,?,?,?)",
+                               (key, cur["status"], cur["cite"], cur["project"], cur["note"], cur["added"], _now()))
+            self._conn.commit()
+        return {"key": key, "status": cur["status"], "cite": bool(cur["cite"]), "project": cur["project"],
+                "note": cur["note"], "in_library": True}
+
+    def library_state(self, keys: List[str]) -> Dict[str, Dict[str, Any]]:
+        if not keys:
+            return {}
+        marks = ",".join("?" * len(keys))
+        rows = self._conn.execute(f"SELECT key, status, cite, project, note FROM library WHERE key IN ({marks})",
+                                  keys).fetchall()
+        return {r[0]: {"status": r[1], "cite": bool(r[2]), "project": r[3] or "", "note": r[4] or ""} for r in rows}
+
+    def library(self, status: str = "", cite: Optional[bool] = None, project: str = "",
+                text: str = "") -> List[Dict[str, Any]]:
+        """Papers in the reading list, newest first, with their paper details."""
+        sql = ("SELECT l.key, l.status, l.cite, l.project, l.note, l.added, l.updated, p.data FROM library l "
+               "LEFT JOIN papers p ON p.key = l.key WHERE 1=1")
+        args: List[Any] = []
+        if status:
+            sql += " AND l.status=?"
+            args.append(status)
+        if cite is not None:
+            sql += " AND l.cite=?"
+            args.append(int(cite))
+        if project:
+            sql += " AND l.project=?"
+            args.append(project)
+        if text:
+            sql += " AND (p.title LIKE ? OR l.note LIKE ? OR p.data LIKE ?)"
+            args += [f"%{text}%"] * 3
+        rows = self._conn.execute(sql + " ORDER BY l.added DESC", args).fetchall()
+        out = []
+        for r in rows:
+            paper = json.loads(r[7]) if r[7] else {"key": r[0], "title": r[0], "authors": []}
+            out.append({**paper, "lib": {"status": r[1], "cite": bool(r[2]), "project": r[3] or "", "note": r[4] or "",
+                                         "added": r[5], "updated": r[6]}})
+        return out
+
+    def projects(self) -> List[str]:
+        return [r[0] for r in self._conn.execute(
+            "SELECT DISTINCT project FROM library WHERE project != '' ORDER BY project").fetchall()]
 
     @property
     def papers_dir(self) -> Path:
