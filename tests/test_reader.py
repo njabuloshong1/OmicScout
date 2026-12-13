@@ -8,7 +8,7 @@ from omicscout import http, notes, reader
 from omicscout.catalog import Catalog
 from omicscout.papers import Paper
 
-XML = (Path(__file__).parent / "data" / "jats_sample.xml").read_text()
+XML = (Path(__file__).parent / "data" / "jats_sample.xml").read_text(encoding="utf-8")
 
 
 def test_jats():
