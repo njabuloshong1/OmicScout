@@ -209,13 +209,24 @@
   </section>
 
   <section id="tab-local" class="hidden">
-    <p>Point the agent at any folder of Xenium, MERSCOPE, CosMx, Visium or .h5ad files, for example data you downloaded from a vendor portal.</p>
-    <div class="row"><input id="lpath" style="flex:1;min-width:300px" placeholder="Folder path, e.g. E:\data\xenium_lung"></div>
+    <p>Point OmicScout at any folder of Xenium, MERSCOPE, CosMx, Visium, 10x or .h5ad files, for example data you downloaded from a vendor portal. A folder can hold many samples; each is handled separately.</p>
+    <div class="row"><input id="lpath" style="flex:1;min-width:300px" placeholder="Folder path, e.g. E:\data\xenium_lung"><button class="ghost hidden" id="lbrowse">Browse…</button></div>
     <div class="row">
-      <label><input type="checkbox" id="lconv"> Convert to .h5ad</label>
-      <label><input type="checkbox" id="lfig" checked> QC figures</label>
-      <button class="primary" id="lgo" style="padding:8px 16px">Inspect</button>
+      <label title="Per-cell QC metrics, standard filters, filtered .h5ad and an HTML report"><input type="checkbox" id="lqc" checked> <b>Quality control + filtered .h5ad</b></label>
+      <label><input type="checkbox" id="lconv"> Convert to .h5ad without filtering</label>
+      <label><input type="checkbox" id="lfig"> Basic figures only</label>
+      <button class="primary" id="lgo" style="padding:8px 16px">Run</button>
     </div>
+    <details id="lthr" style="margin-top:6px"><summary class="meta">QC thresholds (optional; defaults depend on the platform)</summary>
+      <div class="row" style="gap:14px;margin-top:6px">
+        <label>Min transcripts/cell <input id="tmc" type="number" min="0" style="width:80px" placeholder="auto"></label>
+        <label>Min genes/cell <input id="tmg" type="number" min="0" style="width:80px" placeholder="auto"></label>
+        <label>Max % control probes <input id="tctl" type="number" min="0" style="width:70px" placeholder="5"></label>
+        <label>Max % mitochondrial <input id="tmt" type="number" min="0" style="width:70px" placeholder="auto"></label>
+        <label>Outlier MADs <input id="tmad" type="number" min="1" style="width:60px" placeholder="5"></label>
+      </div>
+      <p class="meta">Defaults: Xenium and MERSCOPE ≥10 transcripts and ≥3 genes; CosMx ≥20 and ≥5; Visium ≥200 and ≥100; whole-transcriptome single-cell ≥500 and ≥200 with ≤20% mitochondrial. Cells with counts or size more than 5 median absolute deviations from the median are flagged too.</p>
+    </details>
     <div id="lout"></div>
   </section>
 
@@ -371,6 +382,7 @@ function watch(job, el) {
     if (j.status !== "running") {
       clearInterval(t);
       if (j.result) {
+        if (j.result.qc && j.result.qc.length) el.innerHTML += renderQC(j.result);
         if (j.result.inspection) el.innerHTML += renderInspection(j.result.inspection);
         (j.result.figures||[]).forEach(f => el.innerHTML += `<img class="fig" src="/file?path=${encodeURIComponent(f)}">`);
         if (j.result.report) el.innerHTML += `<p class="meta">Report saved: ${esc(j.result.report)}</p>`;
@@ -438,7 +450,10 @@ $("#pgo").onclick = searchPapers; $("#pq").onkeydown = $("#pauthor").onkeydown =
 
 $("#lgo").onclick = async () => {
   const path = $("#lpath").value.trim(); if (!path) return;
-  try { const {job} = await api("/api/inspect", {path, convert: $("#lconv").checked, figures: $("#lfig").checked}); watch(job, $("#lout")); }
+  const thresholds = {min_counts: $("#tmc").value, min_genes: $("#tmg").value, max_pct_control: $("#tctl").value,
+    max_pct_mito: $("#tmt").value, outlier_mads: $("#tmad").value};
+  Object.keys(thresholds).forEach(k => { if (thresholds[k] === "") delete thresholds[k]; else thresholds[k] = +thresholds[k]; });
+  try { const {job} = await api("/api/inspect", {path, qc: $("#lqc").checked, thresholds, convert: $("#lconv").checked, figures: $("#lfig").checked}); watch(job, $("#lout")); }
   catch (e) { $("#lout").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
 };
 
@@ -702,6 +717,7 @@ function storeNotes() {
   $("#sdatanote").textContent = (s.data_locked ? "Set by OMICSCOUT_DATA_DIR. " : "") + (s.data_free_gb != null ? `${s.data_free_gb} GB free here.` : "") + (s.data_dir === s.data_default ? " (default)" : "");
   $("#spapersnote").textContent = (s.papers_locked ? "Set by OMICSCOUT_PAPERS_DIR. " : "") + (s.papers_free_gb != null ? `${s.papers_free_gb} GB free here.` : "") + (s.papers_dir === s.papers_default ? " (default)" : "");
 }
+window.addEventListener("pywebviewready", () => { if (STORE) loadStorage(); });
 async function loadStorage() {
   STORE = await api("/api/storage");
   $("#sdata").value = STORE.data_dir; $("#spapers").value = STORE.papers_dir; storeNotes();
@@ -936,6 +952,24 @@ async function copyRich(htmlText, plain) {
   try { await navigator.clipboard.writeText(plain); return; } catch (e) {}
   const ta = document.createElement("textarea"); ta.value = plain; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
 }
+
+function renderQC(res) {
+  const rows = res.qc.map(r => r.skipped ? `<tr><td>${esc(r.sample)}</td><td>${esc(r.platform)}</td><td colspan="5">${esc(r.skipped)}</td></tr>` :
+    `<tr><td>${esc(r.sample)}</td><td>${esc(r.platform)}</td><td>${r.n_cells.toLocaleString()}</td><td><b>${r.n_kept.toLocaleString()}</b></td><td>${r.pct_removed}%</td>
+     <td class="meta">${Object.entries(r.removed_by).filter(([,v]) => v).map(([k,v]) => `${esc(k)}: ${v.toLocaleString()}`).join("<br>")}</td>
+     <td>${r.warnings.length ? `<span class="warn" style="display:inline">${esc(r.warnings.join(" "))}</span>` : "OK"}</td></tr>`).join("");
+  const files = res.qc.filter(r => r.h5ad_filtered).map(r => `<div class="meta">Filtered: <code>${esc(r.h5ad_filtered)}</code></div>`).join("");
+  return `<h3 style="font-size:16px">Quality control</h3>
+    <table><tr><th>Sample</th><th>Platform</th><th>Cells</th><th>Kept</th><th>Removed</th><th>Why removed</th><th>Notes</th></tr>${rows}</table>
+    ${res.qc_report ? `<p><a class="ghost" style="padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none;display:inline-block" href="/file?path=${encodeURIComponent(res.qc_report)}" target="_blank">Open the full QC report ↗</a>
+      <span class="meta">includes a paragraph for your methods section</span></p>` : ""}${files}`;
+}
+(function () {
+  const b = $("#lbrowse");
+  const ready = () => { if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder) {
+    b.classList.remove("hidden"); b.onclick = async () => { const f = await window.pywebview.api.pick_folder($("#lpath").value); if (f) $("#lpath").value = f; }; } };
+  ready(); window.addEventListener("pywebviewready", ready);
+})();
 </script>
 </body>
 </html>

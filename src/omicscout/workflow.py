@@ -11,7 +11,8 @@ from .models import Dataset
 
 
 def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional[Dataset] = None,
-                   convert: bool = False, figures: bool = False, cluster: bool = False,
+                   convert: bool = False, figures: bool = False, cluster: bool = False, qc: bool = False,
+                   qc_thresholds: Optional[Dict[str, float]] = None,
                    log: Callable[[str], None] = print) -> Dict[str, Any]:
     """Inspect a folder, record verified metadata, optionally convert and plot. Returns paths."""
     folder = Path(folder)
@@ -23,17 +24,32 @@ def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional
     for err in insp["errors"]:
         log(f"  ! {err}")
 
-    out_dir = folder / "sda_report"
+    out_dir = folder / "omicscout_report"
     h5ads: List[Path] = []
     figs: List[Path] = []
-    if convert or figures or cluster:
+    qc_results: List[Dict[str, Any]] = []
+    qc_report = None
+    if convert or figures or cluster or qc:
         for sample in inspector.discover(folder):
             try:
                 ld = inspector.load(sample)
             except Exception as exc:
                 log(f"  ! could not load {sample.label}: {exc}")
                 continue
-            if convert or cluster:
+            if qc:
+                from .qc import run_qc
+                log(f"  QC on {sample.label} ...")
+                r = run_qc(sample, ld, out_dir / "qc", qc_thresholds)
+                qc_results.append(r)
+                if "skipped" in r:
+                    log(f"  {r['skipped']}")
+                else:
+                    log(f"  QC: kept {r['n_kept']:,} of {r['n_cells']:,} cells ({r['pct_removed']}% removed)"
+                        + "".join(f"\n    - {k}: {v:,}" for k, v in r["removed_by"].items() if v))
+                    figs += [Path(f) for f in r.get("figures", [])]
+                    for w in r["warnings"]:
+                        log(f"  ! {w}")
+            if (convert or cluster) and not qc:
                 from .analysis import to_h5ad
                 h5 = to_h5ad(sample, out_dir / "h5ad", ld)
                 h5ads.append(h5)
@@ -59,10 +75,16 @@ def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional
         if catalog:
             catalog.save(ds)
             catalog.record_inspection(ds.uid, folder, insp)
+    if qc_results:
+        from .qc import write_html
+        qc_report = write_html(out_dir / "qc", qc_results, folder)
+        h5ads += [Path(r["h5ad_filtered"]) for r in qc_results if r.get("h5ad_filtered")]
+        log(f"QC report: {qc_report}")
     md = report.write(out_dir / "report.md", report.dataset_markdown(ds, insp, figs, h5ads))
     js = report.write_json(out_dir / "report.json", {"dataset": ds.to_dict() if ds else None, "inspection": insp})
     log(f"Report: {md}")
-    return {"inspection": insp, "report_md": md, "report_json": js, "h5ad": h5ads, "figures": figs}
+    return {"inspection": insp, "report_md": md, "report_json": js, "h5ad": h5ads, "figures": figs,
+            "qc": qc_results, "qc_report": qc_report}
 
 
 def fetch_dataset(ds: Dataset, catalog: Catalog, root: Optional[Path] = None, include=None, exclude=None,

@@ -168,6 +168,17 @@ def cmd_inspect(args) -> int:
     return 0 if res["inspection"]["samples"] else 1
 
 
+def cmd_qc(args) -> int:
+    from .workflow import analyze_folder
+    cat = _catalog(args)
+    thr = {"min_counts": args.min_counts, "min_genes": args.min_genes, "max_pct_control": args.max_control,
+           "max_pct_mito": args.max_mito, "outlier_mads": args.mads}
+    res = analyze_folder(Path(args.path), catalog=cat, qc=True, qc_thresholds={k: v for k, v in thr.items() if v is not None})
+    if res["qc_report"]:
+        print(f"\nOpen the report: {res['qc_report']}")
+    return 0 if res["qc"] else 1
+
+
 def cmd_run(args) -> int:
     """Find -> pick -> download -> analyze, asking before anything large happens."""
     from .agent import Agent
@@ -608,6 +619,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--cluster", action="store_true", help="PCA, Leiden and UMAP with Scanpy")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_inspect)
+
+    sp = sub.add_parser("qc", help="quality control: metrics, filtering, filtered .h5ad and an HTML report")
+    sp.add_argument("path", help="folder with one or more samples (Xenium, CosMx, MERSCOPE, Visium, h5ad, 10x)")
+    sp.add_argument("--min-counts", type=float, help="minimum transcripts per cell (default: by platform)")
+    sp.add_argument("--min-genes", type=float, help="minimum genes per cell (default: by platform)")
+    sp.add_argument("--max-control", type=float, help="maximum %% counts from negative-control probes (default 5)")
+    sp.add_argument("--max-mito", type=float, help="maximum %% mitochondrial counts (whole-transcriptome data)")
+    sp.add_argument("--mads", type=float, help="outlier cutoff in median absolute deviations (default 5)")
+    sp.set_defaults(func=cmd_qc)
 
     sp = sub.add_parser("run", help="do everything: search, pick, download, analyze")
     add_search_opts(sp)

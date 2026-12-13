@@ -39,7 +39,7 @@ def _job(fn, *args, **kwargs) -> str:
     def run():
         try:
             job["result"] = fn(*args, log=log, progress=progress, **kwargs)
-            for f in (job["result"] or {}).get("figures", []):
+            for f in (job["result"] or {}).get("figures", []) + (job["result"] or {}).get("files", []):
                 ALLOWED_FILES.add(str(Path(f).resolve()))
             job["status"] = "done"
         except Exception as exc:
@@ -257,9 +257,12 @@ class App:
 
         def task(log, progress):
             res = analyze_folder(Path(body["path"]), catalog=cat, ds=ds, convert=bool(body.get("convert")),
-                                 figures=bool(body.get("figures", True)), log=log)
+                                 figures=bool(body.get("figures", True)) and not body.get("qc"),
+                                 qc=bool(body.get("qc")), qc_thresholds=body.get("thresholds") or None, log=log)
             return {"report": str(res["report_md"]), "figures": [str(p) for p in res["figures"]],
-                    "inspection": res["inspection"]}
+                    "inspection": res["inspection"], "qc": res["qc"],
+                    "qc_report": str(res["qc_report"]) if res["qc_report"] else None,
+                    "files": [str(res["qc_report"])] if res["qc_report"] else []}
         return _job(task)
 
 

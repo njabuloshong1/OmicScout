@@ -105,7 +105,7 @@ def discover(root: Path) -> List[Sample]:
     tables: List[Path] = []
     geomx_files: Dict[str, List[Path]] = {}
     for p in paths:
-        if p.name.endswith((".part", ".bad")) or "_sda_cache" in p.parts or "sda_report" in p.parts:
+        if p.name.endswith((".part", ".bad")) or "_sda_cache" in p.parts or "sda_report" in p.parts or "omicscout_report" in p.parts:
             continue  # partial downloads, caches and the agent's own converted copies
         name = p.name.lower()
         matched = False
@@ -188,6 +188,7 @@ class Loaded:
     coords: Any = None  # DataFrame indexed by cell id with columns x, y
     obs: Any = None  # DataFrame of per-cell metadata (may hold annotations)
     info: Dict[str, Any] = field(default_factory=dict)
+    control_counts: Any = None  # per-cell total of negative-control / blank probes, if any
 
 
 def _is_gzip(path: Path) -> bool:
@@ -213,12 +214,28 @@ def _ungzip(path: Path) -> Path:
     return out
 
 
+def _ctrl_sum(X, idx):
+    """Per-cell total of the control columns (None if there are none)."""
+    if not idx:
+        return None
+    np = _need("numpy")
+    return np.asarray(X[:, idx].sum(axis=1)).ravel()
+
+
+def _add(a, b):
+    if a is None:
+        return b
+    return a if b is None else a + b
+
+
 def _split_controls(genes: List[str], X):
+    """Remove negative-control and blank probes from the gene columns. Returns
+    (X, genes, control names, per-cell control counts or None)."""
     keep = [i for i, g in enumerate(genes) if not CONTROL_GENE.match(g)]
-    controls = [g for g in genes if CONTROL_GENE.match(g)]
-    if len(keep) == len(genes):
-        return X, genes, []
-    return X[:, keep], [genes[i] for i in keep], controls
+    ctrl = [i for i, g in enumerate(genes) if CONTROL_GENE.match(g)]
+    if not ctrl:
+        return X, genes, [], None
+    return X[:, keep], [genes[i] for i in keep], [genes[i] for i in ctrl], _ctrl_sum(X, ctrl)
 
 
 def read_10x_h5(path: Path) -> Loaded:
@@ -242,10 +259,12 @@ def read_10x_h5(path: Path) -> Loaded:
     X = M.T.tocsr()
     gene_idx = [i for i, t in enumerate(ftype) if t == "Gene Expression"]
     controls = [names[i] for i, t in enumerate(ftype) if t != "Gene Expression"]
+    ctrl_counts = _ctrl_sum(X, [i for i, t in enumerate(ftype) if t != "Gene Expression"])
     X = X[:, gene_idx]
     genes = [names[i] for i in gene_idx]
-    X, genes, more = _split_controls(genes, X)
-    return Loaded(X=X, genes=genes, cells=barcodes, controls=controls + more)
+    X, genes, more, more_counts = _split_controls(genes, X)
+    return Loaded(X=X, genes=genes, cells=barcodes, controls=controls + more,
+                  control_counts=_add(ctrl_counts, more_counts))
 
 
 def _read_table(path: Path, **kw):
@@ -322,8 +341,8 @@ def read_merscope(s: Sample) -> Loaded:
     pd = _need("pandas")
     X, genes, ids = _csv_to_sparse(s.files["merscope_cbg"], ["cell", "cell_id", "entityid", "entity_id"])
     cell_ids = ids.iloc[:, 0].astype(str).tolist()
-    X, genes, controls = _split_controls(genes, X)
-    ld = Loaded(X=X, genes=genes, cells=cell_ids, controls=controls)
+    X, genes, controls, ctrl_counts = _split_controls(genes, X)
+    ld = Loaded(X=X, genes=genes, cells=cell_ids, controls=controls, control_counts=ctrl_counts)
     if "merscope_meta" in s.files:
         meta = pd.read_csv(s.files["merscope_meta"], **_comp(s.files["merscope_meta"]))
         meta = meta.set_index(meta.columns[0])
@@ -345,8 +364,8 @@ def read_cosmx(s: Sample) -> Loaded:
         cell_ids = [f"{f}_{c}" for f, c in zip(fov, cid)]
     else:
         cell_ids = ids.iloc[:, 0].astype(str).tolist()
-    X, genes, controls = _split_controls(genes, X)
-    ld = Loaded(X=X, genes=genes, cells=cell_ids, controls=controls)
+    X, genes, controls, ctrl_counts = _split_controls(genes, X)
+    ld = Loaded(X=X, genes=genes, cells=cell_ids, controls=controls, control_counts=ctrl_counts)
     if "cosmx_meta" in s.files:
         meta = pd.read_csv(s.files["cosmx_meta"], **_comp(s.files["cosmx_meta"]))
         mcols = {c.lower(): c for c in meta.columns}
@@ -381,14 +400,16 @@ def read_mtx(s: Sample) -> Loaded:
     X = M.T.tocsr()
     cells = bcs[0].astype(str).tolist() if bcs is not None else [f"cell{i}" for i in range(X.shape[0])]
     controls: List[str] = []
+    ctrl_counts = None
     if feats is not None and feats.shape[1] > 2:  # third column = feature type (10x convention)
         types = feats[2].astype(str).tolist()
         keep = [i for i, t in enumerate(types) if t == "Gene Expression"]
         controls = [genes[i] for i, t in enumerate(types) if t != "Gene Expression"]
+        ctrl_counts = _ctrl_sum(X, [i for i, t in enumerate(types) if t != "Gene Expression"])
         X = X[:, keep]
         genes = [genes[i] for i in keep]
-    X, genes, more = _split_controls(genes, X)
-    return Loaded(X=X, genes=genes, cells=cells, controls=controls + more)
+    X, genes, more, more_counts = _split_controls(genes, X)
+    return Loaded(X=X, genes=genes, cells=cells, controls=controls + more, control_counts=_add(ctrl_counts, more_counts))
 
 
 def read_h5ad(s: Sample) -> Loaded:
@@ -403,8 +424,9 @@ def read_h5ad(s: Sample) -> Loaded:
         if col in a.var.columns:
             genes = a.var[col].astype(str).tolist()
             break
-    X, genes, controls = _split_controls(genes, X)
-    ld = Loaded(X=X, genes=genes, cells=a.obs_names.astype(str).tolist(), controls=controls, obs=a.obs.copy())
+    X, genes, controls, ctrl_counts = _split_controls(genes, X)
+    ld = Loaded(X=X, genes=genes, cells=a.obs_names.astype(str).tolist(), controls=controls, obs=a.obs.copy(),
+                control_counts=ctrl_counts)
     pd = _need("pandas")
     for key in ("spatial", "X_spatial", "spatial_coords"):
         if key in a.obsm:
