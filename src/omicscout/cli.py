@@ -179,6 +179,40 @@ def cmd_qc(args) -> int:
     return 0 if res["qc"] else 1
 
 
+def cmd_reference(args) -> int:
+    from . import reference as R
+    from .models import human_size
+    cat = _catalog(args)
+    target = args.target
+    if target and Path(target).exists():
+        ctx = R.context_from_folder(Path(target))
+    elif target:
+        ds = _get(cat, target)
+        if not ds:
+            return 1
+        ctx = R.context_from_dataset(ds)
+    else:
+        ctx = {"platform": None, "species": None, "tissue": None, "disease": None, "n_genes": None, "sources": {}}
+    for k in ("species", "tissue", "disease"):
+        v = getattr(args, k)
+        if v:
+            ctx[k] = v
+            ctx["sources"][k] = "you"
+    hits = R.find(ctx, limit=args.limit, log=lambda m: print(m, file=sys.stderr))
+    print("\nLooking for: " + ", ".join(f"{k} = {ctx[k]} ({ctx['sources'].get(k, '')})" for k in
+                                         ("species", "tissue", "disease") if ctx.get(k)))
+    if not ctx.get("tissue"):
+        print("Tip: the tissue wasn't found in the data; add --tissue for much better matches.")
+    for i, h in enumerate(hits, 1):
+        ds = h["dataset"]
+        cat.save(ds)
+        print(f"\n{i:>2}. [{h['score']:.1f}] {ds.title[:100]}\n    {'; '.join(h['reasons'])}"
+              f"\n    download: {human_size(h['size']) if h['size'] else 'size unknown'} · id {ds.uid}")
+    if hits:
+        print("\nDownload one with: omicscout download <id>")
+    return 0 if hits else 1
+
+
 def cmd_run(args) -> int:
     """Find -> pick -> download -> analyze, asking before anything large happens."""
     from .agent import Agent
@@ -628,6 +662,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max-mito", type=float, help="maximum %% mitochondrial counts (whole-transcriptome data)")
     sp.add_argument("--mads", type=float, help="outlier cutoff in median absolute deviations (default 5)")
     sp.set_defaults(func=cmd_qc)
+
+    sp = sub.add_parser("reference", help="find single-cell references (CELLxGENE) matching a spatial dataset")
+    sp.add_argument("target", nargs="?", help="a local folder or a catalog dataset id (optional)")
+    sp.add_argument("--species", help="e.g. 'Homo sapiens' (default: read from the data, else human)")
+    sp.add_argument("--tissue", help="e.g. lung")
+    sp.add_argument("--disease", help="e.g. cancer, healthy, fibrosis")
+    sp.add_argument("--limit", type=int, default=10)
+    sp.set_defaults(func=cmd_reference)
 
     sp = sub.add_parser("run", help="do everything: search, pick, download, analyze")
     add_search_opts(sp)

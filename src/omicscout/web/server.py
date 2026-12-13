@@ -156,6 +156,33 @@ class App:
                                   project=body.get("project"), note=body.get("note"))
         return {**state, "paper": p.to_dict()}
 
+    def start_reference(self, body: Dict[str, Any]) -> str:
+        from .. import reference as R
+        cat = self.catalog
+
+        def task(log, progress):
+            if body.get("uid"):
+                ds = cat.get(body["uid"])
+                if not ds:
+                    raise KeyError(body["uid"])
+                ctx = R.context_from_dataset(ds)
+            elif body.get("path"):
+                log(f"Reading {body['path']} …")
+                ctx = R.context_from_folder(Path(body["path"]))
+            else:
+                ctx = {"platform": None, "species": None, "tissue": None, "disease": None, "n_genes": None,
+                       "sources": {}, "samples": None}
+            for k in ("species", "tissue", "disease"):
+                if body.get(k):
+                    ctx[k] = body[k]
+                    ctx["sources"][k] = "you"
+            hits = R.find(ctx, limit=int(body.get("limit", 10)), log=log)
+            for h in hits:
+                cat.save(h["dataset"])
+            return {"context": ctx, "candidates": [{**{k: v for k, v in h.items() if k != "dataset"},
+                                                    "dataset": h["dataset"].to_dict()} for h in hits]}
+        return _job(task)
+
     def storage_info(self) -> Dict[str, Any]:
         from .. import storage
         from ..config import env
@@ -333,6 +360,10 @@ def make_handler(app: App):
                     return self._json({"papers": app.catalog.library(q.get("status", ""), cite, q.get("project", ""),
                                                                       q.get("q", "")),
                                        "projects": app.catalog.projects()})
+                if url.path == "/api/vocab":
+                    from .. import vocab
+                    return self._json({"species": list(vocab.SPECIES), "tissues": list(vocab.TISSUES),
+                                       "diseases": list(vocab.DISEASES)})
                 if url.path == "/api/library/state":
                     return self._json(app.catalog.library_state([k for k in q.get("keys", "").split("|") if k]))
                 if url.path == "/api/cite":
@@ -384,6 +415,8 @@ def make_handler(app: App):
                     return self._json(app.plan(body))
                 if url.path == "/api/download":
                     return self._json({"job": app.start_download(body)})
+                if url.path == "/api/reference":
+                    return self._json({"job": app.start_reference(body)})
                 if url.path == "/api/inspect":
                     return self._json({"job": app.start_inspect(body)})
                 if url.path == "/api/paper/download":

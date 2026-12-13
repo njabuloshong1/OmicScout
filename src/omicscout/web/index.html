@@ -228,6 +228,17 @@
       <p class="meta">Defaults: Xenium and MERSCOPE ≥10 transcripts and ≥3 genes; CosMx ≥20 and ≥5; Visium ≥200 and ≥100; whole-transcriptome single-cell ≥500 and ≥200 with ≤20% mitochondrial. Cells with counts or size more than 5 median absolute deviations from the median are flagged too.</p>
     </details>
     <div id="lout"></div>
+    <div class="refs" style="margin-top:22px">
+      <h3 style="font-size:16px;margin:0 0 4px">Find a matching single-cell reference</h3>
+      <p class="meta" style="margin:0 0 8px">For annotating a spatial dataset: OmicScout reads species and tissue from the folder above (or use the boxes) and ranks CELLxGENE datasets, all with curated cell-type labels, by tissue, disease, size and how many cell types they label.</p>
+      <div class="row" style="gap:10px;align-items:center">
+        <label>Species <select id="rspec"><option value="">from the data</option></select></label>
+        <label>Tissue <select id="rtis"><option value="">from the data</option></select></label>
+        <label>Disease <select id="rdis"><option value="">any</option></select></label>
+        <button class="primary" id="rfind" style="padding:7px 14px">Find references</button>
+      </div>
+      <div id="refout"></div>
+    </div>
   </section>
 
   <section id="tab-view" class="hidden">
@@ -970,6 +981,37 @@ function renderQC(res) {
     b.classList.remove("hidden"); b.onclick = async () => { const f = await window.pywebview.api.pick_folder($("#lpath").value); if (f) $("#lpath").value = f; }; } };
   ready(); window.addEventListener("pywebviewready", ready);
 })();
+
+// ---------------------------------------------------------------- reference finder
+(async function () {
+  try { const v = await api("/api/vocab");
+    $("#rspec").innerHTML += v.species.map(s => `<option>${esc(s)}</option>`).join("");
+    $("#rtis").innerHTML += v.tissues.map(s => `<option>${esc(s)}</option>`).join("");
+    $("#rdis").innerHTML += v.diseases.map(s => `<option>${esc(s)}</option>`).join("");
+  } catch (e) {}
+})();
+$("#rfind").onclick = async () => {
+  const body = {path: $("#lpath").value.trim(), species: $("#rspec").value, tissue: $("#rtis").value, disease: $("#rdis").value};
+  if (!body.path && !body.tissue) { $("#refout").innerHTML = `<div class="warn">Enter a folder above, or choose at least a tissue.</div>`; return; }
+  const el = $("#refout"); el.innerHTML = `<p><span class="spinner"></span> Working… (the first time, OmicScout downloads the CELLxGENE catalog)</p>`;
+  let job; try { job = (await api("/api/reference", body)).job; } catch (e) { el.innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
+  const t = setInterval(async () => {
+    const j = await api(`/api/jobs/${job}`); if (j.status === "running") return; clearInterval(t);
+    if (j.status !== "done") { el.innerHTML = `<div class="warn">${esc(j.log.slice(-3).join(" "))}</div>`; return; }
+    const r = j.result, c = r.context;
+    const look = ["species","tissue","disease"].filter(k => c[k]).map(k => `${k}: <b>${esc(c[k])}</b> <span class="meta">(${esc(c.sources[k] || "")})</span>`).join(" · ");
+    el.innerHTML = `<p>Looking for ${look || "anything"}${c.platform ? ` · your data: ${esc(c.platform)}${c.n_genes ? `, ${c.n_genes.toLocaleString()} genes` : ""}` : ""}</p>
+      ${c.tissue ? "" : `<div class="warn">The tissue wasn't found in the data. Choose it above for much better matches.</div>`}
+      ${r.candidates.length ? r.candidates.map((h, i) => `<div class="card" style="cursor:default">
+        <span class="score">${h.score.toFixed(1)}</span><h3>${i + 1}. ${esc(h.dataset.title)}</h3>
+        <div class="meta">${esc(h.assays.join(", "))} · ${esc(h.diseases.join(", "))}${h.size ? ` · download ${(h.size / 1073741824).toFixed(1)} GB` : ""}</div>
+        <div class="tags">${h.reasons.map(x => `<span class="tag ${/different|large|nucleus|fetal|multi-tissue|cells and nuclei/.test(x) ? "inferred" : "verified"}">${esc(x)}</span>`).join("")}</div>
+        <details><summary class="meta">Cell types it labels</summary><p style="font-size:13px">${esc(h.cell_types.join(", "))}${h.n_cell_types > h.cell_types.length ? " …" : ""}</p></details>
+        <div class="row"><button class="ghost" data-uid="${esc(h.dataset.uid)}">Open and download</button><a href="${esc(h.dataset.url)}" target="_blank" rel="noopener">explore on CELLxGENE ↗</a></div></div>`).join("")
+        : `<div class="empty">No matching references. Try a broader disease (any) or check the species and tissue.</div>`}`;
+    el.querySelectorAll("button[data-uid]").forEach(b => b.onclick = () => { document.querySelector('nav button[data-tab="find"]').click(); show(b.dataset.uid); });
+  }, 1000);
+};
 </script>
 </body>
 </html>

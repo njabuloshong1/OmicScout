@@ -10,6 +10,8 @@ src/omicscout/
   llm.py         optional AI model: provider settings (free and paid), paper summaries, request refinement
   storage.py     chosen folders for datasets, papers and Ollama models (settings.json)
   cite.py        citation styles (APA, Vancouver, IEEE, Nature, Harvard), BibTeX, RIS; Crossref details
+  qc.py          per-cell QC metrics, filters, filtered h5ad, HTML report
+  reference.py   ranking CELLxGENE references for a spatial dataset
   keypoints.py   key points from abstracts without AI (structured sections or scored sentences)
   related.py     related-papers graph from OpenAlex citations (co-citation + bibliographic coupling)
   vocab.py       platforms, species, tissues, conditions, data types and their synonyms
