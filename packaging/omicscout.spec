@@ -11,7 +11,8 @@ try:
     hidden += collect_submodules("webview")
 except Exception:
     pass
-datas = collect_data_files("omicscout") + collect_data_files("anndata")
+datas = collect_data_files("omicscout") + collect_data_files("anndata") + collect_data_files("docx")
+hidden += ["pypdf", "docx"]
 
 a = Analysis([str(ROOT / "packaging" / "launch.py")], pathex=[str(ROOT / "src")], datas=datas,
              hiddenimports=hidden, excludes=["tkinter", "IPython", "jupyter", "notebook", "pytest"])

@@ -9,6 +9,8 @@ src/omicscout/
   query.py       plain-language request -> structured Query (rule-based): data type, platform, tissue, filters
   llm.py         optional AI model: provider settings (free and paid), paper summaries, request refinement
   storage.py     chosen folders for datasets, papers and Ollama models (settings.json)
+  reader.py      papers as sections and sentences (Europe PMC JATS XML, PDFs via pypdf)
+  notes.py       notes from reader marks (Markdown, Word)
   cite.py        citation styles (APA, Vancouver, IEEE, Nature, Harvard), BibTeX, RIS; Crossref details
   qc.py          per-cell QC metrics, filters, filtered h5ad, HTML report
   reference.py   ranking CELLxGENE references for a spatial dataset

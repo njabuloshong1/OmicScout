@@ -34,7 +34,7 @@ def main(argv: Optional[list] = None) -> int:
         import importlib
         import importlib.util
         missing = []
-        for mod in ("numpy", "pandas", "scipy.sparse", "h5py", "anndata", "pyarrow", "openpyxl", "matplotlib"):
+        for mod in ("numpy", "pandas", "scipy.sparse", "h5py", "anndata", "pyarrow", "openpyxl", "matplotlib", "pypdf", "docx"):
             try:
                 importlib.import_module(mod)
             except Exception as exc:  # report every analysis dependency the bundle lacks
@@ -78,6 +78,22 @@ def main(argv: Optional[list] = None) -> int:
             kind = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or getattr(webview, "FOLDER_DIALOG")
             result = holder["window"].create_file_dialog(kind, directory=start or "")
             return result[0] if result else ""
+
+        def pick_pdf(self, start: str = "") -> str:
+            kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or getattr(webview, "OPEN_DIALOG")
+            result = holder["window"].create_file_dialog(kind, directory=start or "",
+                                                         file_types=("PDF files (*.pdf)", "All files (*.*)"))
+            return result[0] if result else ""
+
+        def save_bytes(self, name: str, b64: str) -> str:
+            import base64
+            kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or getattr(webview, "SAVE_DIALOG")
+            result = holder["window"].create_file_dialog(kind, save_filename=name)
+            path = result[0] if isinstance(result, (list, tuple)) else result
+            if not path:
+                return ""
+            Path(path).write_bytes(base64.b64decode(b64))
+            return str(path)
 
         def save_file(self, name: str, text: str) -> str:
             kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or getattr(webview, "SAVE_DIALOG")

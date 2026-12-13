@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+<front><article-meta><title-group><article-title>High resolution mapping of the tumor microenvironment using integrated single-cell, spatial and in situ analysis</article-title></title-group>
+<abstract id="Abs1"><p id="Par1">Single-cell and spatial technologies that profile gene expression across a whole tissue are revolutionizing the resolution of molecular states in clinical samples. Here, we combine these technologies to explore tissue heterogeneity in large, FFPE human breast cancer sections.</p></abstract>
+<abstract abstract-type="web-summary"><p>Short web summary that should not be read.</p></abstract>
+</article-meta></front>
+<body>
+<sec id="Sec1"><title>Introduction</title><p id="Par3">Breast cancer is a complex disease (Fig. 1) with many subtypes<sup><xref ref-type="bibr" rid="CR1">1</xref>,<xref ref-type="bibr" rid="CR2">2</xref></sup>. We used e.g. Xenium, Visium and scFFPE-seq.</p>
+<p id="Par4">Analysis of the data yielded 17 clusters with a median of 1480.5 genes per cell. The results are shown in Fig. 2a.</p></sec>
+<sec id="Sec2"><title>Results</title>
+<sec id="Sec3"><title>Comprehensive atlasing of human breast cancer FFPE tissues</title><p id="Par5">First, we generated Chromium scFFPE-seq data from 2 × 25 μm FFPE curls (see “Methods”) of a breast cancer block.</p>
+<fig id="Fig1"><label>Fig. 1</label><caption><title>Experimental design.</title><p>A single FFPE tissue block was analyzed with a trio of technologies.</p></caption><graphic xlink:href="41467_2023_43458_Fig1_HTML.jpg"/></fig>
+</sec></sec>
+<sec id="Sec9"><title>Supplementary information</title><p>Supplementary data.</p></sec>
+</body>
+<back>
+<ack><title>Acknowledgements</title><p>We thank the 10x Development Teams.</p></ack>
+<notes notes-type="peer-review"><title>Peer review</title><p>Reviewers.</p></notes>
+<notes notes-type="data-availability"><title>Data availability</title><p>The raw data are available at GEO under accession GSE243280.</p></notes>
+<ref-list><ref id="CR1"><mixed-citation>Reference one.</mixed-citation></ref></ref-list>
+</back></article>

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omicscout"
-version = "0.6.1"
+version = "0.7.0"
 description = "Find, download and characterize public spatial transcriptomics and single-cell datasets, and the papers behind them."
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,7 +21,8 @@ dependencies = []  # searching and downloading use only the standard library
 
 [project.optional-dependencies]
 analysis = ["numpy>=1.23", "pandas>=1.5", "scipy>=1.9", "h5py>=3.7", "pyarrow>=10", "anndata>=0.9", "openpyxl>=3"]
-standard = ["omicscout[analysis]", "matplotlib>=3.6"]
+reader = ["pypdf>=4", "python-docx>=1"]
+standard = ["omicscout[analysis]", "omicscout[reader]", "matplotlib>=3.6"]
 desktop = ["omicscout[standard]", "pywebview>=5"]
 plots = ["omicscout[standard]", "scanpy>=1.9", "igraph", "leidenalg"]
 all = ["omicscout[plots]"]

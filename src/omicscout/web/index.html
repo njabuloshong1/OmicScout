@@ -64,6 +64,34 @@
   .empty { color: var(--muted); padding: 30px 0; text-align: center; }
   img.fig { max-width: 100%; border-radius: 6px; margin: 6px 0; border: 1px solid var(--line); }
   .hidden { display: none; }
+  .rd-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .rd-grid { display: grid; grid-template-columns: 210px minmax(0, 1fr) 330px; gap: 14px; margin-top: 10px; }
+  @media (max-width: 1100px) { .rd-grid { grid-template-columns: 0 minmax(0, 1fr) 300px; } .rd-toc { display: none; } }
+  .rd-col { height: calc(100vh - 215px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .rd-toc { padding: 10px 8px; font-size: 13px; } .rd-toc a { display: block; padding: 3px 6px; border-radius: 5px; color: var(--ink); text-decoration: none; }
+  .rd-toc a.l2 { padding-left: 16px; color: var(--muted); } .rd-toc a.on { background: var(--accent-soft); color: var(--accent); }
+  .rd-doc { padding: 22px 34px 60vh; font-family: Georgia, "Times New Roman", serif; font-size: var(--rd-size, 17px); line-height: 1.65; }
+  .rd-doc h1 { font-family: inherit; font-size: 1.45em; line-height: 1.3; margin: 0 0 6px; }
+  .rd-doc h2 { font-family: system-ui, sans-serif; font-size: 1.05em; margin: 1.6em 0 .4em; display: flex; gap: 8px; align-items: center; }
+  .rd-doc h3 { font-family: system-ui, sans-serif; font-size: .95em; margin: 1.2em 0 .3em; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .rd-doc h2 .secmark, .rd-doc h3 .secmark { opacity: 0; font-size: 12px; font-weight: 400; } .rd-doc h2:hover .secmark, .rd-doc h3:hover .secmark { opacity: 1; }
+  .rd-doc p { margin: 0 0 .9em; }
+  .sent { border-radius: 3px; cursor: text; transition: background .15s; }
+  .sent.speaking { background: #ffe58a !important; box-shadow: 0 0 0 2px #ffe58a; color: #1d1d1d; }
+  .sent.reading { background: rgba(31,111,120,.10); }
+  .sent.cursor { border-left: 2px solid var(--accent); padding-left: 1px; }
+  .mk-important { background: rgba(255, 196, 0, .30); } .mk-method { background: rgba(80, 140, 255, .22); }
+  .mk-result { background: rgba(60, 180, 100, .25); } .mk-cite { background: rgba(170, 90, 230, .22); } .mk-question { background: rgba(240, 90, 70, .22); }
+  .flash { animation: flash 1.2s; } @keyframes flash { 0%, 60% { box-shadow: 0 0 0 3px var(--warn); } }
+  .rd-doc figure { margin: 1em 0 1.4em; font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); }
+  .rd-doc figure img { max-width: 100%; border-radius: 6px; display: block; margin-bottom: 6px; background: #fff; }
+  .rd-pop { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(0,0,0,.18); padding: 5px; display: flex; gap: 4px; }
+  .rd-pop button { border: 0; border-radius: 5px; padding: 5px 8px; font: inherit; font-size: 12.5px; cursor: pointer; color: #1d1d1d; }
+  .rd-notes { padding: 12px; font-size: 13.5px; } .rd-note { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .rd-note .q { cursor: pointer; } .rd-note .q:hover { text-decoration: underline; }
+  .rd-note textarea { width: 100%; min-height: 30px; border: 1px solid var(--line); border-radius: 5px; font: inherit; font-size: 12.5px; padding: 4px 6px; background: var(--bg); color: var(--ink); resize: vertical; margin-top: 4px; }
+  .lab { font-size: 11.5px; font-weight: 600; border-radius: 10px; padding: 1px 8px; color: #1d1d1d; }
+
   .chip { border: 1px solid var(--line); border-radius: 14px; padding: 3px 11px; font-size: 12.5px; background: var(--panel); color: var(--muted); cursor: pointer; font: inherit; font-size: 12.5px; }
   .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .libbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
@@ -98,6 +126,7 @@
   <button data-tab="local">Inspect a local folder</button>
   <button data-tab="view">View tissue</button>
   <button data-tab="mine">My papers</button>
+  <button data-tab="reader">Reader</button>
   <button data-tab="related">Related papers</button>
   <button data-tab="catalog">My catalog</button>
   <button data-tab="settings" style="margin-left:auto">Settings</button>
@@ -158,6 +187,32 @@
       <div id="mrefs"></div>
     </div>
     <div id="mlist" style="margin-top:12px"></div><datalist id="mprojects"></datalist>
+  </section>
+
+  <section id="tab-reader" class="hidden">
+    <div class="rd-bar">
+      <input id="rdq" style="flex:1;min-width:260px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)" placeholder="DOI, PMID or title of an open-access paper, or the path of a PDF on this computer">
+      <button class="primary" id="rdgo" style="padding:8px 14px">Open</button>
+      <button class="ghost" id="rdpdf">Open a PDF…</button>
+    </div>
+    <div id="rdstatus" style="margin-top:8px"></div>
+    <div id="rdbody" class="hidden">
+      <div class="rd-bar" style="margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px">
+        <button class="primary" id="rdplay" style="padding:6px 14px">▶ Read aloud</button>
+        <button class="ghost" id="rdstop">■ Stop</button>
+        <label class="meta">Speed <select id="rdrate"><option>0.8</option><option selected>1</option><option>1.2</option><option>1.4</option><option>1.7</option><option>2</option></select></label>
+        <label class="meta">Voice <select id="rdvoice" style="max-width:220px"></select></label>
+        <label class="meta" title="Highlight the sentence you're reading as you scroll"><input type="checkbox" id="rdfollow" checked> Follow my reading</label>
+        <label class="meta">Text <select id="rdsize"><option value="15px">small</option><option value="17px" selected>medium</option><option value="19px">large</option><option value="22px">extra large</option></select></label>
+        <span class="meta" id="rdpos" style="margin-left:auto"></span>
+      </div>
+      <div class="rd-grid">
+        <div class="rd-col rd-toc" id="rdtoc"></div>
+        <div class="rd-col rd-doc" id="rddoc"></div>
+        <div class="rd-col rd-notes" id="rdnotes"></div>
+      </div>
+    </div>
+    <div class="rd-pop hidden" id="rdpop"></div>
   </section>
 
   <section id="tab-related" class="hidden">
@@ -282,10 +337,11 @@ $("#sources").innerHTML = SOURCES.map(([k,l]) => `<label><input type="checkbox" 
   `<label title="Lets the AI model chosen in Settings help read your request"><input type="checkbox" id="llm" checked> AI assist (if set up in Settings)</label>`;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["find","papers","mine","related","local","view","catalog","settings"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["find","papers","mine","reader","related","local","view","catalog","settings"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "catalog") loadCatalog();
   if (b.dataset.tab === "settings") loadSettings();
   if (b.dataset.tab === "mine") loadMine();
+  if (b.dataset.tab === "reader" && !RD.doc) readerHome();
 });
 $("#go").onclick = search; $("#q").onkeydown = e => { if (e.key === "Enter") search(); };
 
@@ -441,7 +497,7 @@ function paperCard(p) {
     <div class="tags"><span class="tag ${oa ? "verified" : "inferred"}">${oa ? "open access" : "may be paywalled"}</span>${acc ? `<span class="tag reported">data: ${acc}</span>` : ""}</div>
     <div class="libbar" data-libkey="${esc(p.key)}">${libChips(p.lib)}</div>
     ${p.abstract ? `<details><summary class="meta">Abstract</summary><p style="font-size:13.5px">${esc(p.abstract)}</p></details>` : ""}
-    <div class="row"><button class="ghost kpb">Key points</button><button class="ghost aib">AI summary</button><button class="ghost relb">Related papers</button>${oa ? `<button class="ghost pdf">Download PDF</button>` : ""}<button class="ghost data">Datasets in this paper</button>
+    <div class="row"><button class="ghost rdb">📖 Read</button><button class="ghost kpb">Key points</button><button class="ghost aib">AI summary</button><button class="ghost relb">Related papers</button>${oa ? `<button class="ghost pdf">Download PDF</button>` : ""}<button class="ghost data">Datasets in this paper</button>
       ${p.pdf_path ? `<a href="/file?path=${encodeURIComponent(p.pdf_path)}" target="_blank">open PDF</a>` : ""}</div>
     <div class="pout"></div></div>`;
 }
@@ -451,6 +507,7 @@ function wirePapers(root) {
     c.querySelector(".kpb").onclick = () => keyPoints(key, out);
     c.querySelector(".aib").onclick = () => aiSummary(key, out);
     c.querySelector(".relb").onclick = () => openRelated(key);
+    c.querySelector(".rdb").onclick = () => openReader(key);
     wireLib(c);
     const pdf = c.querySelector(".pdf");
     if (pdf) pdf.onclick = async () => {
@@ -741,10 +798,11 @@ function relSelect(id) {
     <div class="meta">${esc(d.authors.slice(0,3).join(", "))}${d.authors.length > 3 ? " et al." : ""} · ${esc(d.journal)} ${d.year||""} · cited ${(d.cited_by||0).toLocaleString()}× · <a href="${esc(d.url)}" target="_blank" rel="noopener">open ↗</a></div>
     <div class="tags">${why}</div>
     <div class="libbar" data-libkey="${esc(d.key)}"><span class="meta">…</span></div>
-    <div class="row"><button class="ghost rk">Key points</button><button class="ghost ra">AI summary</button>${d.seed ? "" : `<button class="ghost rb">Graph from this paper</button>`}</div><div id="rout"></div>`;
+    <div class="row"><button class="ghost rrd">📖 Read</button><button class="ghost rk">Key points</button><button class="ghost ra">AI summary</button>${d.seed ? "" : `<button class="ghost rb">Graph from this paper</button>`}</div><div id="rout"></div>`;
   const out = $("#rout");
   api(`/api/library/state?keys=${encodeURIComponent(d.key)}`).then(st => { const bar = $("#rdetail .libbar"); if (bar) { bar.innerHTML = libChips(st[d.key]); wireLib($("#rdetail")); } }).catch(() => {});
   $("#rdetail .rk").onclick = () => keyPoints(d.key, out);
+  $("#rdetail .rrd").onclick = () => openReader(d.doi || d.key);
   $("#rdetail .ra").onclick = () => aiSummary(d.key, out);
   const rb = $("#rdetail .rb"); if (rb) rb.onclick = () => { $("#rq").value = d.doi || d.openalex_id; buildRelated(); };
 }
@@ -927,7 +985,7 @@ function mineRow(p) {
     <div class="row" style="margin-top:8px;gap:8px;align-items:center"><span class="meta">Project</span>
       <input class="mp" list="mprojects" value="${esc(p.lib.project)}" placeholder="e.g. Thesis" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);width:180px"></div>
     <textarea class="mine-note" placeholder="Notes (why it matters, where to cite it…)" style="margin-top:6px">${esc(p.lib.note)}</textarea>
-    <div class="row"><button class="ghost mc">Copy citation</button><button class="ghost kpb">Key points</button><button class="ghost aib">AI summary</button><button class="ghost relb">Related papers</button><button class="ghost mrm">Remove</button></div>
+    <div class="row"><button class="ghost mrd">📖 Read</button><button class="ghost mc">Copy citation</button><button class="ghost kpb">Key points</button><button class="ghost aib">AI summary</button><button class="ghost relb">Related papers</button><button class="ghost mrm">Remove</button></div>
     <div class="pout"></div></div>`;
 }
 function wireMineRow(c) {
@@ -937,6 +995,7 @@ function wireMineRow(c) {
   c.querySelector(".kpb").onclick = () => keyPoints(key, out);
   c.querySelector(".aib").onclick = () => aiSummary(key, out);
   c.querySelector(".relb").onclick = () => openRelated(key);
+  c.querySelector(".mrd").onclick = () => openReader(key);
   c.querySelector(".mp").onchange = async ev => { await api("/api/library", {key, project: ev.target.value}); loadMine(); };
   c.querySelector(".mine-note").onchange = ev => api("/api/library", {key, note: ev.target.value}).catch(e => out.innerHTML = `<div class="warn">${esc(e.message)}</div>`);
   c.querySelector(".mrm").onclick = async () => { await api("/api/library", {key, status: "", cite: false, note: ""}); loadMine(); };
@@ -1044,6 +1103,189 @@ $("#rfind").onclick = async () => {
     el.querySelectorAll("button[data-uid]").forEach(b => b.onclick = () => { document.querySelector('nav button[data-tab="find"]').click(); show(b.dataset.uid); });
   }, 1000);
 };
+
+// ---------------------------------------------------------------- reader
+const RD = {doc: null, key: null, paper: null, marks: [], sents: [], idx: 0, playing: false, voices: [], secOf: {}};
+const LABS = {important: ["Important", "#ffd24d"], method: ["Method", "#9dbcff"], result: ["Result", "#8fd6a6"], cite: ["To cite", "#d3a8f2"], question: ["Question", "#f5a39a"]};
+function openReader(ident) { document.querySelector('nav button[data-tab="reader"]').click(); $("#rdq").value = ident.replace(/^doi:/, ""); readerOpen(); }
+async function readerHome() {
+  if (RD.doc) return;
+  try { const counts = await api("/api/marks/papers"), keys = Object.keys(counts);
+    if (!keys.length) { $("#rdstatus").innerHTML = `<p class="meta">Open a paper to read it here, aloud or yourself. Select any text to mark it as Important, Method, Result, To cite or Question; your marks become notes you can export. Tip: every paper in OmicScout has a 📖 Read button.</p>`; return; }
+    const lib = await api("/api/library"); const byKey = Object.fromEntries(lib.papers.map(p => [p.key, p]));
+    $("#rdstatus").innerHTML = `<h3 style="font-size:15px;margin:6px 0">Papers with notes</h3>` + keys.map(k => `<div class="card" style="cursor:pointer;padding:10px 14px" data-k="${esc(k)}"><b>${esc((byKey[k] || {}).title || k)}</b> <span class="meta">${counts[k]} marks</span></div>`).join("");
+    document.querySelectorAll("#rdstatus [data-k]").forEach(c => c.onclick = () => { $("#rdq").value = c.dataset.k; readerOpen(); });
+  } catch (e) {}
+}
+async function readerOpen(pdfPath) {
+  const v = (pdfPath || $("#rdq").value).trim(); if (!v) return;
+  const isPdf = /\.pdf"?$/i.test(v);
+  readerStop();
+  $("#rdstatus").innerHTML = `<p><span class="spinner"></span> ${isPdf ? "Reading the PDF…" : "Getting the full text…"}</p>`;
+  try {
+    const r = await api("/api/reader/doc?" + new URLSearchParams(isPdf ? {path: v.replace(/^"|"$/g, "")} : {key: v}));
+    Object.assign(RD, {doc: r.doc, key: r.key, paper: r.paper, marks: r.marks, idx: 0});
+    $("#rdstatus").innerHTML = `<div class="meta">${esc(r.doc.source)}${r.doc.pages ? ` · ${r.doc.pages} pages` : ""} · ${r.doc.n_sentences.toLocaleString()} sentences
+      ${r.doc.abstract_only ? ` · <b>only the abstract is available.</b> Download the PDF from the publisher and use "Open a PDF…"` : ""}</div>`;
+    $("#rdbody").classList.remove("hidden");
+    renderDoc(); renderNotes(); voices();
+  } catch (e) { $("#rdstatus").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+$("#rdgo").onclick = () => readerOpen(); $("#rdq").onkeydown = e => { if (e.key === "Enter") readerOpen(); };
+$("#rdpdf").onclick = async () => {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_pdf) { const f = await window.pywebview.api.pick_pdf(""); if (f) { $("#rdq").value = f; readerOpen(f); } }
+  else { $("#rdstatus").innerHTML = `<p class="meta">Paste the full path of the PDF in the box above (for example E:\\papers\\paper.pdf) and press Open.</p>`; $("#rdq").focus(); }
+};
+function renderDoc() {
+  const d = RD.doc, p = RD.paper, figsBySec = {};
+  (d.figures || []).forEach(f => (figsBySec[f.section || "_end"] = figsBySec[f.section || "_end"] || []).push(f));
+  const fig = f => `<figure>${f.url ? `<img src="${esc(f.url)}" loading="lazy" onerror="this.remove()">` : ""}<figcaption><b>${esc(f.label)}</b> ${esc(f.caption)}</figcaption></figure>`;
+  RD.secOf = {};
+  let html = `<h1>${esc(p.title || d.title)}</h1><div class="meta" style="font-family:system-ui;margin-bottom:12px">${esc((p.authors || []).slice(0, 6).join(", "))}${(p.authors || []).length > 6 ? " et al." : ""}${p.journal ? ` · ${esc(p.journal)}` : ""} ${p.year || ""}</div>
+    <div class="libbar" data-libkey="${esc(RD.key)}" style="font-family:system-ui">${libChips(null)}</div>`;
+  for (const s of d.sections) {
+    const tag = s.level >= 2 ? "h3" : "h2";
+    html += `<${tag} id="rd-${s.id}" data-sec="${s.id}">${esc(s.title)} <button class="ghost secmark" data-sec="${s.id}">★ mark section</button></${tag}>`;
+    for (const par of s.paragraphs) html += `<p>${par.sentences.map(x => { RD.secOf[x.id] = s.id; return `<span class="sent" id="${x.id}">${esc(x.text)}</span>`; }).join(" ")}</p>`;
+    (figsBySec[s.id] || []).forEach(f => html += fig(f));
+  }
+  if ((figsBySec._end || []).length) html += `<h2>Figures</h2>` + figsBySec._end.map(fig).join("");
+  $("#rddoc").innerHTML = html; $("#rddoc").scrollTop = 0;
+  api(`/api/library/state?keys=${encodeURIComponent(RD.key)}`).then(st => { const bar = $("#rddoc .libbar"); bar.innerHTML = libChips(st[RD.key]); wireLib($("#rddoc")); }).catch(() => {});
+  $("#rdtoc").innerHTML = `<b style="font-size:12px;color:var(--muted)">SECTIONS</b>` + d.sections.map(s => `<a href="#" data-sec="${s.id}" class="${s.level >= 2 ? "l2" : ""}">${esc(s.title)}</a>`).join("");
+  document.querySelectorAll("#rdtoc a").forEach(a => a.onclick = ev => { ev.preventDefault(); document.getElementById("rd-" + a.dataset.sec).scrollIntoView({behavior: "smooth", block: "start"}); });
+  RD.sents = [...document.querySelectorAll("#rddoc .sent")];
+  RD.sents.forEach((el, i) => el.onclick = () => { if (window.getSelection().toString().trim()) return; setCursor(i); if (RD.playing) speakFrom(i); });
+  document.querySelectorAll("#rddoc .secmark").forEach(b => b.onclick = ev => { ev.stopPropagation(); showPop(b.getBoundingClientRect(), sectionSel(b.dataset.sec), "sec"); });
+  paintMarks(); setCursor(0, true); updatePos();
+}
+function sectionSel(secId) {
+  const d = RD.doc, i = d.sections.findIndex(s => s.id === secId), lvl = d.sections[i].level, ids = [];
+  for (let j = i; j < d.sections.length; j++) { if (j > i && d.sections[j].level <= lvl) break; d.sections[j].paragraphs.forEach(p => p.sentences.forEach(s => ids.push(s.id))); }
+  let quote = ids.map(id => (document.getElementById(id) || {}).textContent || "").join(" ");
+  quote = "[whole section] " + (quote.length > 300 ? quote.slice(0, 300).replace(/\s+\S*$/, "") + "…" : quote);
+  return {ids, section: secId, quote};
+}
+function paintMarks() {
+  RD.sents.forEach(el => el.classList.remove(...Object.keys(LABS).map(k => "mk-" + k)));
+  RD.marks.forEach(m => m.sentences.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add("mk-" + m.label); }));
+}
+function setCursor(i, quiet) {
+  RD.sents.forEach(el => el.classList.remove("cursor")); RD.idx = Math.max(0, Math.min(i, RD.sents.length - 1));
+  if (!quiet && RD.sents[RD.idx]) RD.sents[RD.idx].classList.add("cursor"); updatePos();
+}
+function updatePos() { if (RD.sents.length) $("#rdpos").textContent = `sentence ${RD.idx + 1} of ${RD.sents.length}`; }
+// --- read aloud
+function voices() {
+  const fill = () => { RD.voices = speechSynthesis.getVoices(); const sel = $("#rdvoice"), cur = sel.value || localStorage.getItem("rdvoice") || "";
+    const vs = RD.voices.slice().sort((a, b) => (b.lang.startsWith("en") - a.lang.startsWith("en")) || a.name.localeCompare(b.name));
+    sel.innerHTML = vs.length ? vs.map(v => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join("") : `<option value="">default voice</option>`;
+    if (cur && vs.some(v => v.name === cur)) sel.value = cur; };
+  if (!("speechSynthesis" in window)) { $("#rdplay").disabled = true; $("#rdplay").title = "Reading aloud isn't available here"; return; }
+  fill(); speechSynthesis.onvoiceschanged = fill;
+}
+$("#rdvoice").onchange = () => { try { localStorage.setItem("rdvoice", $("#rdvoice").value); } catch (e) {} if (RD.playing) speakFrom(RD.idx); };
+$("#rdrate").onchange = () => { if (RD.playing) speakFrom(RD.idx); };
+$("#rdsize").onchange = () => $("#rddoc").style.setProperty("--rd-size", $("#rdsize").value);
+function forSpeech(t) {
+  return t.replace(/\[[\d,\s–\-]+\]/g, "").replace(/\bFigs?\.\s/g, "Figure ").replace(/\be\.g\./g, "for example").replace(/\bi\.e\./g, "that is")
+    .replace(/\bet al\./g, "and colleagues").replace(/μm/g, " micrometers").replace(/\s+/g, " ").trim();
+}
+function speakFrom(i) {
+  speechSynthesis.cancel(); RD.idx = i; const el = RD.sents[i];
+  if (!el) { readerStop(); return; }
+  RD.sents.forEach(x => x.classList.remove("speaking", "cursor"));
+  el.classList.add("speaking"); el.scrollIntoView({behavior: "smooth", block: "center"}); updatePos(); tocActive(el);
+  const u = new SpeechSynthesisUtterance(forSpeech(el.textContent) || "."), v = RD.voices.find(x => x.name === $("#rdvoice").value);
+  if (v) u.voice = v; u.rate = +$("#rdrate").value;
+  const token = RD.token = Math.random();
+  u.onend = () => { if (RD.playing && RD.token === token) speakFrom(i + 1); };
+  u.onerror = e => { if (e.error !== "interrupted" && e.error !== "canceled" && RD.token === token) { readerStop(); $("#rdpos").textContent = "Reading aloud stopped: " + e.error; } };
+  speechSynthesis.speak(u);
+}
+function readerStop() { RD.playing = false; RD.token = null; try { speechSynthesis.cancel(); } catch (e) {} RD.sents.forEach(x => x.classList.remove("speaking")); $("#rdplay").textContent = "▶ Read aloud"; }
+$("#rdplay").onclick = () => {
+  if (RD.playing) { RD.playing = false; RD.token = null; speechSynthesis.cancel(); $("#rdplay").textContent = "▶ Continue"; RD.sents[RD.idx] && RD.sents[RD.idx].classList.add("cursor"); return; }
+  RD.playing = true; $("#rdplay").textContent = "⏸ Pause"; speakFrom(RD.idx);
+};
+$("#rdstop").onclick = () => { readerStop(); setCursor(0, true); };
+// --- follow my reading (no voice): highlight the sentence at the reading line while scrolling
+function tocActive(el) { const sec = RD.secOf[el.id]; document.querySelectorAll("#rdtoc a").forEach(a => a.classList.toggle("on", a.dataset.sec === sec)); }
+$("#rddoc").addEventListener("scroll", () => {
+  if (RD.playing || !$("#rdfollow").checked || !RD.sents.length) return;
+  clearTimeout(RD.st); RD.st = setTimeout(() => {
+    const box = $("#rddoc").getBoundingClientRect(), line = box.top + box.height * 0.33;
+    let best = null, bd = 1e9;
+    for (const el of RD.sents) { const r = el.getBoundingClientRect(); if (r.bottom < box.top) continue; if (r.top > box.bottom) break;
+      const dd = Math.abs((r.top + r.bottom) / 2 - line); if (dd < bd) { bd = dd; best = el; } }
+    RD.sents.forEach(x => x.classList.remove("reading")); if (best) { best.classList.add("reading"); RD.idx = RD.sents.indexOf(best); updatePos(); tocActive(best); }
+  }, 80);
+});
+// --- marking
+$("#rddoc").addEventListener("mouseup", ev => setTimeout(() => {
+  if (ev.target.closest && ev.target.closest(".secmark")) return;
+  const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.toString().trim()) { if (RD.popFrom === "sel") hidePop(); return; }
+  const range = sel.getRangeAt(0), ids = RD.sents.filter(el => range.intersectsNode(el)).map(el => el.id);
+  if (!ids.length) { hidePop(); return; }
+  const text = sel.toString().replace(/\s+/g, " ").trim();
+  showPop(range.getBoundingClientRect(), {ids, section: RD.secOf[ids[0]], quote: text.length > 900 ? text.slice(0, 900) + "…" : text});
+}, 10));
+function showPop(rect, target, from) {
+  const pop = $("#rdpop"); RD.popFrom = from || "sel";
+  pop.innerHTML = Object.entries(LABS).map(([k, [n, c]]) => `<button data-l="${k}" style="background:${c}">${n}</button>`).join("") + `<button data-l="x" style="background:var(--line)">✕</button>`;
+  pop.classList.remove("hidden");
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, rect.left + rect.width / 2 - pop.offsetWidth / 2)) + "px";
+  pop.style.top = (rect.top > 60 ? rect.top - 44 : rect.bottom + 8) + "px";
+  pop.querySelectorAll("button").forEach(b => b.onmousedown = async ev => { ev.preventDefault(); hidePop(); if (b.dataset.l === "x") return;
+    try { const m = await api("/api/marks", {paper: RD.key, label: b.dataset.l, sentences: target.ids, section: target.section, quote: target.quote});
+      RD.marks.push(m); window.getSelection().removeAllRanges(); paintMarks(); renderNotes(m.id);
+    } catch (e) { alertNote(e.message); } });
+}
+function hidePop() { $("#rdpop").classList.add("hidden"); }
+document.addEventListener("mousedown", e => { if (!e.target.closest("#rdpop")) hidePop(); });
+// --- notes panel
+let NOTE_VIEW = "label";
+function alertNote(msg) { $("#rdnotes").insertAdjacentHTML("afterbegin", `<div class="warn">${esc(msg)}</div>`); }
+function renderNotes(focusId) {
+  const secT = Object.fromEntries(RD.doc.sections.map(s => [s.id, s.title]));
+  const order = m => Math.min(...m.sentences.map(s => +s.slice(1)).filter(n => !isNaN(n)), 1e9);
+  const ms = RD.marks.slice().sort((a, b) => order(a) - order(b));
+  const note = m => `<div class="rd-note" data-id="${m.id}">
+      <div class="row" style="margin:0;gap:6px;align-items:center"><select class="nl" style="font-size:12px">${Object.entries(LABS).map(([k, [n]]) => `<option value="${k}" ${k === m.label ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <span class="meta" style="font-size:11.5px">${esc(secT[m.section] || "")}</span><a href="#" class="nd" style="margin-left:auto;color:var(--muted);text-decoration:none" title="Delete">✕</a></div>
+      <div class="q" style="border-left:3px solid ${LABS[m.label][1]};padding-left:8px;margin-top:4px">${esc(m.quote)}</div>
+      <textarea class="nc" placeholder="Add a comment…">${esc(m.comment)}</textarea></div>`;
+  let body;
+  if (!ms.length) body = `<p class="meta">No notes yet. Select text in the paper and pick a label, or use ★ mark section next to a heading. Click a sentence to start reading aloud from there.</p>`;
+  else if (NOTE_VIEW === "label") body = Object.entries(LABS).map(([k, [n, c]]) => { const g = ms.filter(m => m.label === k); return g.length ? `<h4 style="margin:12px 0 2px"><span class="lab" style="background:${c}">${n}</span> <span class="meta">${g.length}</span></h4>` + g.map(note).join("") : ""; }).join("");
+  else body = ms.map(note).join("");
+  $("#rdnotes").innerHTML = `<div class="row" style="margin:0 0 6px;gap:6px;align-items:center"><b>Notes</b> <span class="meta">${ms.length}</span>
+      <select id="nview" style="margin-left:auto;font-size:12px"><option value="label">by label</option><option value="order">reading order</option></select></div>
+    <div class="row" style="margin:0 0 6px;gap:6px"><button class="ghost" id="nmd">Export Markdown</button><button class="ghost" id="ndocx">Export Word</button>
+      <select id="nstyle" title="Citation style at the top of the notes" style="font-size:12px"><option value="apa">APA</option><option value="vancouver">Vancouver</option><option value="ieee">IEEE</option><option value="nature">Nature</option><option value="harvard">Harvard</option></select></div>${body}`;
+  $("#nview").value = NOTE_VIEW; $("#nview").onchange = () => { NOTE_VIEW = $("#nview").value; renderNotes(); };
+  $("#nmd").onclick = () => exportNotes("md"); $("#ndocx").onclick = () => exportNotes("docx");
+  document.querySelectorAll("#rdnotes .rd-note").forEach(n => {
+    const id = n.dataset.id, m = RD.marks.find(x => x.id === id);
+    n.querySelector(".q").onclick = () => { const el = document.getElementById(m.sentences[0]); if (el) { el.scrollIntoView({behavior: "smooth", block: "center"}); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1300); } };
+    n.querySelector(".nl").onchange = async e => { m.label = e.target.value; await api("/api/marks/update", {id, label: m.label}); paintMarks(); renderNotes(); };
+    n.querySelector(".nc").onchange = e => { m.comment = e.target.value; api("/api/marks/update", {id, comment: m.comment}).catch(err => alertNote(err.message)); };
+    n.querySelector(".nd").onclick = async ev => { ev.preventDefault(); await api("/api/marks/delete", {id}); RD.marks = RD.marks.filter(x => x.id !== id); paintMarks(); renderNotes(); };
+  });
+  if (focusId) { const n = document.querySelector(`#rdnotes [data-id="${focusId}"]`); if (n) { n.scrollIntoView({block: "nearest"}); n.querySelector(".nc").focus(); } }
+}
+async function exportNotes(fmt) {
+  const r = await fetch("/api/notes/export?" + new URLSearchParams({key: RD.key, format: fmt, style: $("#nstyle").value}));
+  if (!r.ok) { alertNote((await r.json()).error); return; }
+  const name = decodeURIComponent(r.headers.get("X-Filename") || ("notes." + fmt));
+  if (fmt === "md") { await saveText(name, await r.text()); return; }
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.save_bytes) {
+    let s = ""; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192));
+    const path = await window.pywebview.api.save_bytes(name, btoa(s)); if (path) alertNote("Saved " + path); return;
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf])); a.download = name; a.click();
+}
 </script>
 </body>
 </html>

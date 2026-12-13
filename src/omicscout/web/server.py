@@ -5,6 +5,7 @@ Binds to 127.0.0.1 by default so only your own computer can reach it.
 from __future__ import annotations
 
 import json
+import re
 import mimetypes
 import threading
 import traceback
@@ -210,6 +211,63 @@ class App:
                                                     "dataset": h["dataset"].to_dict()} for h in hits]}
         return _job(task)
 
+    def reader_doc(self, params: Dict[str, str]) -> Dict[str, Any]:
+        """The readable document for a paper key/DOI, or for a PDF path; with the paper and its marks."""
+        from .. import papers as P
+        from .. import reader as R
+        if params.get("path"):
+            path = Path(params["path"].strip().strip('"'))
+            if not path.is_file() or path.suffix.lower() != ".pdf":
+                raise KeyError(f"Not a PDF file: {path}")
+            ck = "doc:" + R.pdf_key(path) + f":{int(path.stat().st_mtime)}"
+            doc = None if params.get("refresh") == "1" else self.catalog.cache_get(ck)
+            if doc is None:
+                doc = R.from_pdf(path)
+                self.catalog.cache_put(ck, doc)
+            paper = None
+            if doc.get("doi_guess"):
+                try:
+                    paper = P.lookup_any(doc["doi_guess"])
+                except Exception:
+                    paper = None
+            if paper is None:
+                paper = P.Paper(title=doc["title"] or path.stem)
+            existing = self.catalog.get_paper(paper.key)
+            if existing:
+                paper = existing
+            paper.pdf_path = str(path)
+            self.catalog.save_paper(paper)
+        else:
+            paper = self._paper(params.get("key", ""))
+            ck = "doc:" + paper.key
+            doc = None if params.get("refresh") == "1" else self.catalog.cache_get(ck)
+            if doc is None:
+                doc = R.document(paper)
+                if not doc.get("abstract_only"):
+                    self.catalog.cache_put(ck, doc)
+            self.catalog.save_paper(paper)
+        lib = self.catalog.library_state([paper.key]).get(paper.key)
+        return {"key": paper.key, "paper": paper.to_dict(), "doc": doc, "marks": self.catalog.marks(paper.key),
+                "lib": lib}
+
+    def export_notes(self, params: Dict[str, str]):
+        from .. import cite, notes
+        p = self._paper(params["key"])
+        if not p.enriched and p.doi:
+            cite.enrich(p)
+            self.catalog.save_paper(p)
+        style = params.get("style", "apa")
+        ref = cite.reference_list([p], style)[0]
+        text_cite = re.sub(r"^(\[1\] |1\. )", "", ref["text"])
+        html_cite = re.sub(r"^(\[1\] |1\. )", "", ref["html"])
+        doc = self.catalog.cache_get("doc:" + p.key)
+        marks = self.catalog.marks(p.key)
+        safe = re.sub(r"[^\w\- ]+", "", p.title)[:60].strip() or "paper"
+        if params.get("format") == "docx":
+            return notes.docx_bytes(p.title, html_cite, marks, doc), f"Notes - {safe}.docx", \
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        return notes.markdown(p.title, text_cite, marks, doc).encode("utf-8"), f"Notes - {safe}.md", "text/markdown"
+
     def storage_info(self) -> Dict[str, Any]:
         from .. import storage
         from ..config import env
@@ -393,6 +451,19 @@ def make_handler(app: App):
                     return self._json({"papers": app.catalog.library(q.get("status", ""), cite, q.get("project", ""),
                                                                       q.get("q", "")),
                                        "projects": app.catalog.projects()})
+                if url.path == "/api/reader/doc":
+                    return self._json(app.reader_doc(q))
+                if url.path == "/api/notes/export":
+                    data, name, ctype = app.export_notes(q)
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                    self.send_header("X-Filename", urllib.parse.quote(name))
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    return self.wfile.write(data)
+                if url.path == "/api/marks/papers":
+                    return self._json(app.catalog.papers_with_marks())
                 if url.path == "/api/vocab":
                     from .. import vocab
                     return self._json({"species": list(vocab.SPECIES), "tissues": list(vocab.TISSUES),
@@ -468,6 +539,16 @@ def make_handler(app: App):
                                                         body.get("api_key"), body.get("base_url", "")))
                 if url.path == "/api/library":
                     return self._json(app.add_to_library(body))
+                if url.path == "/api/marks":
+                    return self._json(app.catalog.add_mark(body["paper"], body["label"], body.get("sentences", []),
+                                                           body.get("section", ""), body.get("quote", ""),
+                                                           body.get("comment", "")))
+                if url.path == "/api/marks/update":
+                    app.catalog.update_mark(body["id"], body.get("label"), body.get("comment"))
+                    return self._json({"ok": True})
+                if url.path == "/api/marks/delete":
+                    app.catalog.delete_mark(body["id"])
+                    return self._json({"ok": True})
                 if url.path == "/api/storage":
                     from .. import storage
                     storage.save(app.catalog.home, body.get("data_dir", ""), body.get("papers_dir", ""))

@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS papers (
 CREATE TABLE IF NOT EXISTS library (
     key TEXT PRIMARY KEY, status TEXT, cite INTEGER DEFAULT 0, project TEXT, note TEXT, added TEXT, updated TEXT
 );
+CREATE TABLE IF NOT EXISTS marks (
+    id TEXT PRIMARY KEY, paper TEXT NOT NULL, label TEXT, sentences TEXT, section TEXT, quote TEXT,
+    comment TEXT, created TEXT
+);
+CREATE INDEX IF NOT EXISTS marks_paper ON marks(paper);
 CREATE TABLE IF NOT EXISTS cache (
     k TEXT PRIMARY KEY, v TEXT NOT NULL, at TEXT
 );
@@ -264,6 +269,48 @@ class Catalog:
             out.append({**paper, "lib": {"status": r[1], "cite": bool(r[2]), "project": r[3] or "", "note": r[4] or "",
                                          "added": r[5], "updated": r[6]}})
         return out
+
+    # ------------------------------------------------------------ reader marks
+
+    MARK_LABELS = ("important", "method", "result", "cite", "question")
+
+    def add_mark(self, paper: str, label: str, sentences: List[str], section: str, quote: str,
+                 comment: str = "") -> Dict[str, Any]:
+        import uuid
+        if label not in self.MARK_LABELS:
+            raise ValueError(f"label must be one of: {', '.join(self.MARK_LABELS)}")
+        mark = {"id": uuid.uuid4().hex[:12], "paper": paper, "label": label, "sentences": list(sentences),
+                "section": section, "quote": quote.strip(), "comment": comment.strip(), "created": _now()}
+        with self._lock:
+            self._conn.execute("INSERT INTO marks VALUES (?,?,?,?,?,?,?,?)",
+                               (mark["id"], paper, label, json.dumps(mark["sentences"]), section, mark["quote"],
+                                mark["comment"], mark["created"]))
+            self._conn.commit()
+        return mark
+
+    def update_mark(self, mid: str, label: Optional[str] = None, comment: Optional[str] = None) -> None:
+        if label is not None and label not in self.MARK_LABELS:
+            raise ValueError("unknown label")
+        with self._lock:
+            if label is not None:
+                self._conn.execute("UPDATE marks SET label=? WHERE id=?", (label, mid))
+            if comment is not None:
+                self._conn.execute("UPDATE marks SET comment=? WHERE id=?", (comment.strip(), mid))
+            self._conn.commit()
+
+    def delete_mark(self, mid: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM marks WHERE id=?", (mid,))
+            self._conn.commit()
+
+    def marks(self, paper: str) -> List[Dict[str, Any]]:
+        rows = self._conn.execute("SELECT id, paper, label, sentences, section, quote, comment, created FROM marks "
+                                  "WHERE paper=? ORDER BY created", (paper,)).fetchall()
+        return [{"id": r[0], "paper": r[1], "label": r[2], "sentences": json.loads(r[3] or "[]"), "section": r[4],
+                 "quote": r[5], "comment": r[6] or "", "created": r[7]} for r in rows]
+
+    def papers_with_marks(self) -> Dict[str, int]:
+        return {r[0]: r[1] for r in self._conn.execute("SELECT paper, COUNT(*) FROM marks GROUP BY paper")}
 
     def projects(self) -> List[str]:
         return [r[0] for r in self._conn.execute(
