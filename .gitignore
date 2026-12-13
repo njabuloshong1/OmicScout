@@ -7,3 +7,7 @@ dist/
 *.part
 _sda_cache/
 dist/
+
+# local outputs
+omicscout_report/
+sda_report/
