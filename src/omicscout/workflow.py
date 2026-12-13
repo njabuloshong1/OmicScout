@@ -12,11 +12,16 @@ from .models import Dataset
 
 def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional[Dataset] = None,
                    convert: bool = False, figures: bool = False, cluster: bool = False, qc: bool = False,
-                   qc_thresholds: Optional[Dict[str, float]] = None,
-                   log: Callable[[str], None] = print) -> Dict[str, Any]:
-    """Inspect a folder, record verified metadata, optionally convert and plot. Returns paths."""
+                   qc_thresholds: Optional[Dict[str, float]] = None, qc_keep_all: bool = False,
+                   log: Callable[[str], None] = print,
+                   step: Callable[[str, int, int], None] = lambda text, i, n: None) -> Dict[str, Any]:
+    """Inspect a folder, record verified metadata, optionally convert and plot. Returns paths.
+    ``step(text, done, total)`` reports progress through the stages."""
     folder = Path(folder)
+    if folder.resolve() == Path(folder.resolve().anchor):
+        raise ValueError(f"{folder} is a whole drive. Choose the folder of one dataset (or a folder of samples).")
     log(f"Inspecting {folder} ...")
+    step("Reading the folder and measuring each sample", 0, 1)
     insp = inspector.inspect_path(folder)
     for s in insp["samples"]:
         log(f"  {s['sample']}: {s['platform']}, {s['n_cells']:,} cells, {s['n_genes']:,} genes, "
@@ -30,7 +35,18 @@ def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional
     qc_results: List[Dict[str, Any]] = []
     qc_report = None
     if convert or figures or cluster or qc:
-        for sample in inspector.discover(folder):
+        samples = inspector.discover(folder)
+        per = 1 + (3 if qc else 0) + (1 if convert and not qc else 0) + (1 if figures else 0) + (1 if cluster else 0)
+        total = 1 + per * len(samples) + 1
+        done = [1]
+
+        def stage(text: str) -> None:
+            step(text, done[0], total)
+            done[0] += 1
+
+        for k, sample in enumerate(samples, 1):
+            tag = f"Sample {k} of {len(samples)} ({sample.label})"
+            stage(f"{tag}: loading")
             try:
                 ld = inspector.load(sample)
             except Exception as exc:
@@ -39,7 +55,8 @@ def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional
             if qc:
                 from .qc import run_qc
                 log(f"  QC on {sample.label} ...")
-                r = run_qc(sample, ld, out_dir / "qc", qc_thresholds)
+                r = run_qc(sample, ld, out_dir / "qc", qc_thresholds, keep_all=qc_keep_all,
+                           step=lambda text, tag=tag: stage(f"{tag}: {text}"))
                 qc_results.append(r)
                 if "skipped" in r:
                     log(f"  {r['skipped']}")
@@ -50,17 +67,20 @@ def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional
                     for w in r["warnings"]:
                         log(f"  ! {w}")
             if (convert or cluster) and not qc:
+                stage(f"{tag}: writing .h5ad")
                 from .analysis import to_h5ad
                 h5 = to_h5ad(sample, out_dir / "h5ad", ld)
                 h5ads.append(h5)
                 log(f"  wrote {h5}")
             if figures:
+                stage(f"{tag}: drawing figures")
                 from .analysis import qc_figures
                 try:
                     figs += qc_figures(sample, out_dir, ld)
                 except ImportError as exc:
                     log(f"  ! {exc}")
             if cluster:
+                stage(f"{tag}: clustering")
                 from .analysis import cluster as run_cluster
                 from .analysis import to_anndata
                 try:
@@ -76,7 +96,13 @@ def analyze_folder(folder: Path, catalog: Optional[Catalog] = None, ds: Optional
             catalog.save(ds)
             catalog.record_inspection(ds.uid, folder, insp)
     if qc_results:
-        from .qc import write_html
+        from .qc import combined_violins, write_html
+        step("Writing the QC report", total - 1, total)
+        both = combined_violins(qc_results, out_dir / "qc")
+        if both:
+            figs.insert(0, both)
+        for r in qc_results:
+            r.pop("_sample_metrics", None)
         qc_report = write_html(out_dir / "qc", qc_results, folder)
         h5ads += [Path(r["h5ad_filtered"]) for r in qc_results if r.get("h5ad_filtered")]
         log(f"QC report: {qc_report}")

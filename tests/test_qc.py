@@ -1,4 +1,6 @@
 """One-click QC on synthetic vendor outputs."""
+from pathlib import Path
+
 import anndata as ad
 import numpy as np
 
@@ -11,7 +13,9 @@ import synth
 def test_qc_xenium_and_merscope(tmp_path):
     synth.xenium(tmp_path / "run" / "xen", n_cells=300)
     synth.merscope(tmp_path / "run" / "mer", n_cells=250)
-    res = analyze_folder(tmp_path / "run", qc=True, log=lambda m: None)
+    steps = []
+    res = analyze_folder(tmp_path / "run", qc=True, qc_keep_all=True, log=lambda m: None,
+                         step=lambda t, i, n: steps.append((t, i, n)))
     assert len(res["qc"]) == 2 and res["qc_report"].exists()
     x = next(r for r in res["qc"] if r["platform"] == "Xenium")
     assert x["thresholds"]["min_counts"] == 10 and "pct_control" in x["metrics_available"]
@@ -47,3 +51,21 @@ def test_whole_transcriptome_defaults():
     assert qc.thresholds_for("10x Chromium", 20000)["min_genes"] == 200
     assert qc.thresholds_for("AnnData", 300)["min_counts"] == 10
     assert np.isclose(qc.thresholds_for("CosMx", 1000, {"max_pct_control": "2"})["max_pct_control"], 2)
+
+
+def test_progress_and_combined_plot(tmp_path):
+    synth.xenium(tmp_path / "run" / "a", n_cells=200)
+    synth.xenium(tmp_path / "run" / "b", n_cells=150)
+    steps = []
+    res = analyze_folder(tmp_path / "run", qc=True, log=lambda m: None, step=lambda t, i, n: steps.append((t, i, n)))
+    assert steps[0][0].startswith("Reading") and any("filtered .h5ad" in t for t, _, _ in steps)
+    nums = [i for _, i, n in steps[1:]]
+    assert nums == sorted(nums) and steps[-1][1] == steps[-1][2] - 1 == 9
+    assert any(str(f).endswith("all_samples_qc_violins.png") for f in res["figures"])
+    assert all("_sample_metrics" not in r for r in res["qc"]) and "h5ad_all" not in res["qc"][0]
+
+
+def test_whole_drive_refused():
+    import pytest
+    with pytest.raises(ValueError, match="whole drive"):
+        analyze_folder(Path("/"), qc=True, log=lambda m: None)

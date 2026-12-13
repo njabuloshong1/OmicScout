@@ -129,36 +129,72 @@ def apply_rules(m: Dict[str, Any], t: Dict[str, Any]):
     return keep, {k: int(v.sum()) for k, v in fail.items()}, reasons
 
 
+LABELS = {"total_counts": "Transcripts per cell", "n_genes": "Genes per cell", "pct_control": "% control probes",
+          "pct_mito": "% mitochondrial", "area": "Cell size"}
+LOG_METRICS = {"total_counts", "n_genes", "area"}
+THRESH = {"total_counts": "min_counts", "n_genes": "min_genes", "pct_control": "max_pct_control",
+          "pct_mito": "max_pct_mito"}
+KEPT, REMOVED, BODY = "#9fbfc3", "#c0392b", "#3a7d85"
+
+
+def _violin(ax, groups, key, t=None, names=None, keeps=None):
+    """One QC metric as violins (one per group), with dots for a sample of cells and the threshold line.
+    Counts, genes and size are drawn on a log scale, as is usual for these metrics."""
+    import numpy as np
+    log = key in LOG_METRICS
+    rng = np.random.default_rng(0)
+    data = []
+    for v in groups:
+        v = np.asarray(v, dtype=float)
+        v = v[np.isfinite(v)]
+        data.append(np.log10(v[v > 0]) if log else v)
+    pos = np.arange(1, len(data) + 1)
+    ok = [d if len(d) > 1 else np.array([0.0, 0.0]) for d in data]
+    parts = ax.violinplot(ok, positions=pos, widths=0.8, showextrema=False)
+    for b in parts["bodies"]:
+        b.set_facecolor(BODY)
+        b.set_alpha(0.55)
+        b.set_edgecolor("none")
+    for g, (p, v) in enumerate(zip(pos, groups)):
+        v = np.asarray(v, dtype=float)
+        idx = rng.choice(len(v), min(len(v), 2500), replace=False) if len(v) else []
+        k = np.asarray(keeps[g])[idx] if keeps is not None else np.ones(len(idx), bool)
+        y = v[idx]
+        y = np.where(y > 0, np.log10(np.maximum(y, 1e-9)), np.nan) if log else y
+        x = p + rng.uniform(-0.28, 0.28, len(idx))
+        ax.scatter(x[k], y[k], s=1.2, c=KEPT, linewidths=0, rasterized=True)
+        ax.scatter(x[~k], y[~k], s=2.5, c=REMOVED, linewidths=0, rasterized=True)
+        med = np.nanmedian(np.asarray(data[g])) if len(data[g]) else None
+        if med is not None:
+            ax.hlines(med, p - 0.3, p + 0.3, color="#1d2b2e", lw=1.5)
+    if t and THRESH.get(key) in t:
+        thr = t[THRESH[key]]
+        ax.axhline(np.log10(thr) if log and thr > 0 else thr, color=REMOVED, lw=1.2, ls="--")
+    if log:
+        lo, hi = ax.get_ylim()
+        ticks = [x for x in range(int(np.floor(lo)), int(np.ceil(hi)) + 1)]
+        ax.set_yticks(ticks)
+        ax.set_yticklabels([f"{10 ** x:,.0f}" if x >= 0 else f"{10 ** x:g}" for x in ticks])
+    ax.set_xticks(pos)
+    ax.set_xticklabels(names or [""] * len(pos), rotation=30 if names and len(names) > 3 else 0, ha="right" if names and len(names) > 3 else "center", fontsize=8)
+    ax.set_title(LABELS.get(key, key), fontsize=10)
+    ax.spines[["top", "right"]].set_visible(False)
+
+
 def _figures(stem: str, m: Dict[str, Any], t: Dict[str, Any], keep, ld: Loaded, out_dir: Path) -> List[Path]:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
-    panels = [("total_counts", "transcripts per cell", t.get("min_counts"), True),
-              ("n_genes", "genes per cell", t.get("min_genes"), True)]
-    if "pct_control" in m:
-        panels.append(("pct_control", "% control-probe counts", t.get("max_pct_control"), False))
-    if "pct_mito" in m:
-        panels.append(("pct_mito", "% mitochondrial", t.get("max_pct_mito"), False))
-    if "area" in m:
-        panels.append(("area", m.get("area_name", "area"), None, True))
-    fig, axes = plt.subplots(1, len(panels), figsize=(3.4 * len(panels), 3))
-    for ax, (key, label, thr, logx) in zip(np.atleast_1d(axes), panels):
-        v = np.nan_to_num(np.asarray(m[key], dtype=float))
-        if logx:
-            bins = np.logspace(0, np.log10(max(v.max(), 10)), 60)
-            ax.hist(v[v > 0], bins=bins, color="#3a7d85")
-            ax.set_xscale("log")
-        else:
-            ax.hist(v, bins=60, color="#3a7d85")
-        if thr is not None:
-            ax.axvline(thr, color="#c0392b", lw=1.5, ls="--")
-        ax.set_xlabel(label)
-        ax.set_ylabel("cells")
-    fig.suptitle(f"{stem}: {int(keep.sum()):,} of {len(keep):,} cells kept (red line = threshold)", fontsize=10)
+    keys = [k for k in ("total_counts", "n_genes", "pct_control", "pct_mito", "area") if k in m]
+    fig, axes = plt.subplots(1, len(keys), figsize=(2.6 * len(keys), 3.6))
+    for ax, key in zip(np.atleast_1d(axes), keys):
+        _violin(ax, [m[key]], key, t, keeps=[keep])
+    fig.suptitle(f"{stem}: {int(keep.sum()):,} of {len(keep):,} cells kept "
+                 f"(dots: sample of cells, red = removed; dashed line: threshold; black bar: median)", fontsize=9)
     fig.tight_layout()
-    paths = [out_dir / f"{stem}_qc_metrics.png"]
-    fig.savefig(paths[0], dpi=110)
+    paths = [out_dir / f"{stem}_qc_violins.png"]
+    fig.savefig(paths[0], dpi=120)
     plt.close(fig)
     if ld.coords is not None:
         xy = ld.coords.copy()
@@ -172,15 +208,18 @@ def _figures(stem: str, m: Dict[str, Any], t: Dict[str, Any], keep, ld: Loaded, 
             fig, ax = plt.subplots(figsize=(6.5, 6))
             k = keep[idx]
             s = max(0.15, 15000 / max(len(idx), 1))
-            ax.scatter(xy["x"].to_numpy()[idx][k], xy["y"].to_numpy()[idx][k], s=s, c="#b9cfd2", linewidths=0,
+            ax.scatter(xy["x"].to_numpy()[idx][k], xy["y"].to_numpy()[idx][k], s=s, c=KEPT, linewidths=0,
                        rasterized=True, label="kept")
-            ax.scatter(xy["x"].to_numpy()[idx][~k], xy["y"].to_numpy()[idx][~k], s=s * 3, c="#c0392b", linewidths=0,
+            ax.scatter(xy["x"].to_numpy()[idx][~k], xy["y"].to_numpy()[idx][~k], s=s * 3, c=REMOVED, linewidths=0,
                        rasterized=True, label="removed")
             ax.set_aspect("equal")
             ax.invert_yaxis()
             ax.set_xticks([])
             ax.set_yticks([])
-            ax.legend(loc="upper right", markerscale=6, fontsize=8)
+            from matplotlib.lines import Line2D
+            ax.legend(handles=[Line2D([], [], marker="o", ls="", color=KEPT, markersize=5, label="kept"),
+                               Line2D([], [], marker="o", ls="", color=REMOVED, markersize=5, label="removed")],
+                      loc="upper right", fontsize=8)
             ax.set_title(f"{stem}: where removed cells are", fontsize=10)
             fig.tight_layout()
             p = out_dir / f"{stem}_qc_spatial.png"
@@ -190,8 +229,37 @@ def _figures(stem: str, m: Dict[str, Any], t: Dict[str, Any], keep, ld: Loaded, 
     return paths
 
 
+def combined_violins(results: List[Dict[str, Any]], out_dir: Path) -> Optional[Path]:
+    """With several samples: one figure comparing them, metric by metric (before filtering)."""
+    done = [r for r in results if r.get("_sample_metrics")]
+    if len(done) < 2:
+        return None
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return None
+    keys = [k for k in ("total_counts", "n_genes", "pct_control", "pct_mito", "area")
+            if any(k in r["_sample_metrics"] for r in done)]
+    fig, axes = plt.subplots(1, len(keys), figsize=(max(2.6, 0.7 * len(done) + 1.2) * len(keys), 3.8))
+    import numpy as np
+    for ax, key in zip(np.atleast_1d(axes), keys):
+        groups = [r["_sample_metrics"].get(key, []) for r in done]
+        keeps = [r["_sample_metrics"]["keep"] for r in done]
+        _violin(ax, groups, key, None, names=[r["sample"] for r in done], keeps=keeps)
+    fig.suptitle("All samples, before filtering (red dots: cells removed)", fontsize=10)
+    fig.tight_layout()
+    path = out_dir / "all_samples_qc_violins.png"
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+    return path
+
+
 def run_qc(sample: Sample, ld: Loaded, out_dir: Path, overrides: Optional[Dict[str, float]] = None,
-           write_h5ad: bool = True) -> Dict[str, Any]:
+           write_h5ad: bool = True, keep_all: bool = False,
+           step=lambda text: None) -> Dict[str, Any]:
+    """QC one sample. Writes the filtered .h5ad (and, with ``keep_all``, every cell with its QC flags)."""
     import numpy as np
     stem = sample.prefix.strip("_-. ") or sample.folder.name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -199,6 +267,7 @@ def run_qc(sample: Sample, ld: Loaded, out_dir: Path, overrides: Optional[Dict[s
         return {"sample": stem, "platform": sample.platform, "skipped": "GeoMx data are regions, not cells; "
                 "per-cell QC doesn't apply. See the inspection report instead."}
     t = thresholds_for(sample.platform, len(ld.genes), overrides)
+    step("computing QC metrics")
     m = metrics(ld)
     keep, removed_by, reasons = apply_rules(m, t)
     med = lambda v, mask=None: float(np.median(v if mask is None else v[mask])) if len(v) and (mask is None or mask.any()) else 0.0  # noqa: E731
@@ -219,10 +288,17 @@ def run_qc(sample: Sample, ld: Loaded, out_dir: Path, overrides: Optional[Dict[s
     if sample.platform in ("Xenium", "CosMx", "MERSCOPE") and res["median_counts"] < 20:
         res["warnings"].append("Median counts per cell are low for this platform; segmentation or tissue quality "
                                "may be poor.")
+    step("drawing QC plots")
     try:
         res["figures"] = [str(p) for p in _figures(stem, m, t, keep, ld, out_dir)]
     except ImportError:
         res["figures"] = []
+    rng = np.random.default_rng(1)
+    pick = np.sort(rng.choice(len(keep), min(len(keep), 20000), replace=False)) if len(keep) else []
+    res["_sample_metrics"] = {k: np.asarray(m[k], dtype=float)[pick] for k in
+                              ("total_counts", "n_genes", "pct_control", "pct_mito", "area") if k in m}
+    res["_sample_metrics"]["keep"] = keep[pick]
+    step("writing the filtered .h5ad (the slowest step for big samples)")
     if write_h5ad:
         from .analysis import to_anndata
         adata = to_anndata(ld, sample)
@@ -236,10 +312,13 @@ def run_qc(sample: Sample, ld: Loaded, out_dir: Path, overrides: Optional[Dict[s
                                      "date": datetime.now().isoformat(timespec="seconds")}
         h5 = out_dir / "h5ad"
         h5.mkdir(exist_ok=True)
-        full, filt = h5 / f"{stem}_all_cells.h5ad", h5 / f"{stem}_filtered.h5ad"
-        adata.write_h5ad(full, compression="gzip")
-        adata[keep].copy().write_h5ad(filt, compression="gzip")
-        res["h5ad_all"], res["h5ad_filtered"] = str(full), str(filt)
+        filt = h5 / f"{stem}_filtered.h5ad"
+        adata[keep].copy().write_h5ad(filt, compression="lzf")  # lzf: several times faster than gzip
+        res["h5ad_filtered"] = str(filt)
+        if keep_all:
+            full = h5 / f"{stem}_all_cells.h5ad"
+            adata.write_h5ad(full, compression="lzf")
+            res["h5ad_all"] = str(full)
     return res
 
 

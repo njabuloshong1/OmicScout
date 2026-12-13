@@ -1,0 +1,10 @@
+{
+  "dataset": null,
+  "inspection": {
+    "path": "E:\\xenium_lung_prime5k",
+    "samples": [],
+    "errors": [
+      "No files this tool can check here yet. It checks spatial, single-cell and GeoMx data; cancer genomics downloads (GDC, cBioPortal) are saved but not checked."
+    ]
+  }
+}

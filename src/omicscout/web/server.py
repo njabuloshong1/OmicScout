@@ -24,17 +24,41 @@ JOBS: Dict[str, Dict[str, Any]] = {}
 ALLOWED_FILES: set = set()  # figures produced by jobs, servable even outside the data folder
 
 
+class Cancelled(Exception):
+    pass
+
+
+def _clean(o: Any) -> Any:
+    """JSON can't carry NaN or infinity: send them as null."""
+    if isinstance(o, float) and (o != o or o in (float("inf"), float("-inf"))):
+        return None
+    if isinstance(o, dict):
+        return {k: _clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_clean(v) for v in o]
+    return o
+
+
 def _job(fn, *args, **kwargs) -> str:
     jid = uuid.uuid4().hex[:10]
-    job = {"id": jid, "status": "running", "log": [], "progress": None, "result": None}
+    job = {"id": jid, "status": "running", "log": [], "progress": None, "result": None, "cancel": False}
     JOBS[jid] = job
+
+    def check() -> None:
+        if job["cancel"]:
+            raise Cancelled()
 
     def log(msg: str) -> None:
         job["log"].append(str(msg))
+        check()
 
-    def progress(name: str, done: int, total: Optional[int]) -> None:
-        job["progress"] = {"file": name, "done": done, "total": total,
-                           "text": f"{name}: {human_size(done)}" + (f" of {human_size(total)}" if total else "")}
+    def progress(name: str, done: int, total: Optional[int], unit: str = "bytes") -> None:
+        if unit == "step":
+            job["progress"] = {"file": name, "done": done, "total": total, "text": name, "unit": "step"}
+        else:
+            job["progress"] = {"file": name, "done": done, "total": total,
+                               "text": f"{name}: {human_size(done)}" + (f" of {human_size(total)}" if total else "")}
+        check()
 
     def run():
         try:
@@ -42,6 +66,9 @@ def _job(fn, *args, **kwargs) -> str:
             for f in (job["result"] or {}).get("figures", []) + (job["result"] or {}).get("files", []):
                 ALLOWED_FILES.add(str(Path(f).resolve()))
             job["status"] = "done"
+        except Cancelled:
+            job["status"] = "cancelled"
+            job["log"].append("Stopped. Files written so far were kept.")
         except Exception as exc:
             job["status"] = "failed"
             log(f"Error: {exc}")
@@ -285,7 +312,9 @@ class App:
         def task(log, progress):
             res = analyze_folder(Path(body["path"]), catalog=cat, ds=ds, convert=bool(body.get("convert")),
                                  figures=bool(body.get("figures", True)) and not body.get("qc"),
-                                 qc=bool(body.get("qc")), qc_thresholds=body.get("thresholds") or None, log=log)
+                                 qc=bool(body.get("qc")), qc_thresholds=body.get("thresholds") or None,
+                                 qc_keep_all=bool(body.get("keep_all")), log=log,
+                                 step=lambda text, i, n: progress(text, i, n, "step"))
             return {"report": str(res["report_md"]), "figures": [str(p) for p in res["figures"]],
                     "inspection": res["inspection"], "qc": res["qc"],
                     "qc_report": str(res["qc_report"]) if res["qc_report"] else None,
@@ -307,7 +336,11 @@ def make_handler(app: App):
             self.wfile.write(body)
 
         def _json(self, data: Any, code: int = 200) -> None:
-            self._send(code, json.dumps(data, default=str).encode("utf-8"))
+            try:
+                body = json.dumps(data, default=str, allow_nan=False)
+            except ValueError:
+                body = json.dumps(_clean(data), default=str)
+            self._send(code, body.encode("utf-8"))
 
         def _body(self) -> Dict[str, Any]:
             n = int(self.headers.get("Content-Length") or 0)
@@ -415,6 +448,12 @@ def make_handler(app: App):
                     return self._json(app.plan(body))
                 if url.path == "/api/download":
                     return self._json({"job": app.start_download(body)})
+                if url.path.startswith("/api/jobs/") and url.path.endswith("/cancel"):
+                    job = JOBS.get(url.path.split("/")[3])
+                    if not job:
+                        return self._json({"error": "unknown job"}, 404)
+                    job["cancel"] = True
+                    return self._json({"ok": True})
                 if url.path == "/api/reference":
                     return self._json({"job": app.start_reference(body)})
                 if url.path == "/api/inspect":

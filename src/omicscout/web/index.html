@@ -213,6 +213,7 @@
     <div class="row"><input id="lpath" style="flex:1;min-width:300px" placeholder="Folder path, e.g. E:\data\xenium_lung"><button class="ghost hidden" id="lbrowse">Browse…</button></div>
     <div class="row">
       <label title="Per-cell QC metrics, standard filters, filtered .h5ad and an HTML report"><input type="checkbox" id="lqc" checked> <b>Quality control + filtered .h5ad</b></label>
+      <label title="Also save every cell, with columns saying why removed cells failed"><input type="checkbox" id="lkeepall"> + all cells with QC flags</label>
       <label><input type="checkbox" id="lconv"> Convert to .h5ad without filtering</label>
       <label><input type="checkbox" id="lfig"> Basic figures only</label>
       <button class="primary" id="lgo" style="padding:8px 16px">Run</button>
@@ -385,20 +386,47 @@ function renderInspection(r) {
 }
 
 function watch(job, el) {
+  el.innerHTML = `<div class="jobbox"><div class="row" style="align-items:center;gap:10px;margin:0">
+      <span class="spinner jspin"></span><b class="jt">Working…</b><span class="meta jp"></span>
+      <button class="ghost jstop" style="margin-left:auto">Stop</button></div>
+    <div class="bar" style="margin-top:8px"><div class="jbar" style="width:2%;transition:width .4s"></div></div>
+    <details class="jdet" style="margin-top:6px"><summary class="meta">Details</summary><div class="log jlog"></div></details>
+    <div class="jres"></div></div>`;
+  const q = s => el.querySelector(s);
+  q(".jstop").onclick = async () => { q(".jstop").disabled = true; q(".jstop").textContent = "Stopping after the current step…";
+    try { await api(`/api/jobs/${job}/cancel`, {}); } catch (e) {} };
+  let fails = 0, lastLog = -1, busy = false;
   const t = setInterval(async () => {
-    const j = await api(`/api/jobs/${job}`);
-    const pr = j.progress; const pct = pr && pr.total ? Math.round(100*pr.done/pr.total) : 0;
-    el.innerHTML = `<p><b>${j.status === "running" ? '<span class="spinner"></span> Working…' : j.status === "done" ? "Done" : "Failed"}</b> ${pr? esc(pr.text):""}</p>
-      ${pr && pr.total ? `<div class="bar"><div style="width:${pct}%"></div></div>`:""}<div class="log">${esc(j.log.join("\n"))}</div>`;
+    if (busy) return; busy = true;
+    let j;
+    try { j = await api(`/api/jobs/${job}`); fails = 0; }
+    catch (e) { busy = false; if (++fails >= 5) { clearInterval(t); q(".jt").textContent = "Lost contact with OmicScout"; q(".jp").textContent = e.message; q(".jspin").remove(); } return; }
+    const pr = j.progress;
+    if (pr) {
+      const pct = pr.total ? Math.max(2, Math.round(100 * pr.done / pr.total)) : 2;
+      q(".jbar").style.width = pct + "%";
+      q(".jp").textContent = pr.unit === "step" ? `${pr.text}${pr.total ? ` · step ${Math.min(pr.done + 1, pr.total)} of ${pr.total}` : ""}` : pr.text;
+    }
+    if (j.log.length !== lastLog) { lastLog = j.log.length; const lg = q(".jlog"); lg.textContent = j.log.join("\n"); lg.scrollTop = lg.scrollHeight; }
     if (j.status !== "running") {
       clearInterval(t);
+      const sp = q(".jspin"); if (sp) sp.remove();
+      q(".jstop").remove();
+      q(".jt").textContent = j.status === "done" ? "Done" : j.status === "cancelled" ? "Stopped" : "Failed";
+      if (j.status === "done") { q(".jbar").style.width = "100%"; q(".jp").textContent = ""; }
+      else { q(".jdet").open = true; q(".jp").textContent = j.status === "failed" ? (j.log.find(l => l.startsWith("Error:")) || "") : ""; }
       if (j.result) {
-        if (j.result.qc && j.result.qc.length) el.innerHTML += renderQC(j.result);
-        if (j.result.inspection) el.innerHTML += renderInspection(j.result.inspection);
-        (j.result.figures||[]).forEach(f => el.innerHTML += `<img class="fig" src="/file?path=${encodeURIComponent(f)}">`);
-        if (j.result.report) el.innerHTML += `<p class="meta">Report saved: ${esc(j.result.report)}</p>`;
+        try {
+          let html = "";
+          if (j.result.qc && j.result.qc.length) html += renderQC(j.result);
+          if (j.result.inspection) html += renderInspection(j.result.inspection);
+          if (!(j.result.qc && j.result.qc.length)) (j.result.figures || []).forEach(f => html += `<img class="fig" src="/file?path=${encodeURIComponent(f)}">`);
+          if (j.result.report) html += `<p class="meta">Report saved: ${esc(j.result.report)}</p>`;
+          q(".jres").innerHTML = html;
+        } catch (e) { q(".jres").innerHTML = `<div class="warn">Finished, but the results couldn't be shown: ${esc(e.message)}. The files were saved; see Details.</div>`; q(".jdet").open = true; }
       }
     }
+    busy = false;
   }, 1000);
 }
 
@@ -464,7 +492,7 @@ $("#lgo").onclick = async () => {
   const thresholds = {min_counts: $("#tmc").value, min_genes: $("#tmg").value, max_pct_control: $("#tctl").value,
     max_pct_mito: $("#tmt").value, outlier_mads: $("#tmad").value};
   Object.keys(thresholds).forEach(k => { if (thresholds[k] === "") delete thresholds[k]; else thresholds[k] = +thresholds[k]; });
-  try { const {job} = await api("/api/inspect", {path, qc: $("#lqc").checked, thresholds, convert: $("#lconv").checked, figures: $("#lfig").checked}); watch(job, $("#lout")); }
+  try { const {job} = await api("/api/inspect", {path, qc: $("#lqc").checked, keep_all: $("#lkeepall").checked, thresholds, convert: $("#lconv").checked, figures: $("#lfig").checked}); watch(job, $("#lout")); }
   catch (e) { $("#lout").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
 };
 
@@ -969,11 +997,15 @@ function renderQC(res) {
     `<tr><td>${esc(r.sample)}</td><td>${esc(r.platform)}</td><td>${r.n_cells.toLocaleString()}</td><td><b>${r.n_kept.toLocaleString()}</b></td><td>${r.pct_removed}%</td>
      <td class="meta">${Object.entries(r.removed_by).filter(([,v]) => v).map(([k,v]) => `${esc(k)}: ${v.toLocaleString()}`).join("<br>")}</td>
      <td>${r.warnings.length ? `<span class="warn" style="display:inline">${esc(r.warnings.join(" "))}</span>` : "OK"}</td></tr>`).join("");
-  const files = res.qc.filter(r => r.h5ad_filtered).map(r => `<div class="meta">Filtered: <code>${esc(r.h5ad_filtered)}</code></div>`).join("");
+  const files = res.qc.filter(r => r.h5ad_filtered).map(r => `<div class="meta">Filtered: <code>${esc(r.h5ad_filtered)}</code>${r.h5ad_all ? ` · all cells with QC flags: <code>${esc(r.h5ad_all)}</code>` : ""}</div>`).join("");
+  const img = f => `<img class="fig" style="max-width:100%;background:#fff;border-radius:8px;margin:6px 0" src="/file?path=${encodeURIComponent(f)}">`;
+  const both = (res.figures || []).find(f => /all_samples_qc_violins/.test(f));
+  const plots = (both ? `<h4 style="margin:12px 0 2px">All samples</h4>${img(both)}` : "") + res.qc.filter(r => (r.figures || []).length).map(r =>
+    `<h4 style="margin:14px 0 2px">${esc(r.sample)} <span class="meta">${esc(r.platform)}</span></h4>${r.figures.map(img).join("")}`).join("");
   return `<h3 style="font-size:16px">Quality control</h3>
     <table><tr><th>Sample</th><th>Platform</th><th>Cells</th><th>Kept</th><th>Removed</th><th>Why removed</th><th>Notes</th></tr>${rows}</table>
     ${res.qc_report ? `<p><a class="ghost" style="padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none;display:inline-block" href="/file?path=${encodeURIComponent(res.qc_report)}" target="_blank">Open the full QC report ↗</a>
-      <span class="meta">includes a paragraph for your methods section</span></p>` : ""}${files}`;
+      <span class="meta">includes a paragraph for your methods section</span></p>` : ""}${files}${plots}`;
 }
 (function () {
   const b = $("#lbrowse");
