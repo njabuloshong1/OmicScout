@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omicscout"
-version = "0.7.1"
+version = "0.7.2"
 description = "Find, download and characterize public spatial transcriptomics and single-cell datasets, and the papers behind them."
 readme = "README.md"
 license = { text = "MIT" }

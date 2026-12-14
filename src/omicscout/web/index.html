@@ -86,6 +86,7 @@
   .rd-doc figure { margin: 1em 0 1.4em; font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); }
   .rd-doc figure img { max-width: 100%; border-radius: 6px; display: block; margin-bottom: 6px; background: #fff; }
   .rd-pop { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(0,0,0,.18); padding: 5px; display: flex; gap: 4px; }
+  .rd-pop.hidden { display: none; }
   .rd-pop button { border: 0; border-radius: 5px; padding: 5px 8px; font: inherit; font-size: 12.5px; cursor: pointer; color: #1d1d1d; }
   .rd-notes { padding: 12px; font-size: 13.5px; } .rd-note { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
   .rd-note .q { cursor: pointer; } .rd-note .q:hover { text-decoration: underline; }
@@ -1113,9 +1114,8 @@ async function readerHome() {
   if (RD.doc) return;
   try { const counts = await api("/api/marks/papers"), keys = Object.keys(counts);
     if (!keys.length) { $("#rdstatus").innerHTML = `<p class="meta">Open a paper to read it here, aloud or yourself. Select any text to mark it as Important, Method, Result, To cite or Question; your marks become notes you can export. Tip: every paper in OmicScout has a 📖 Read button.</p>`; return; }
-    const lib = await api("/api/library"); const byKey = Object.fromEntries(lib.papers.map(p => [p.key, p]));
-    $("#rdstatus").innerHTML = `<h3 style="font-size:15px;margin:6px 0">Papers with notes</h3>` + keys.map(k => `<div class="card" style="cursor:pointer;padding:10px 14px" data-k="${esc(k)}"><b>${esc((byKey[k] || {}).title || k)}</b> <span class="meta">${counts[k]} marks</span></div>`).join("");
-    document.querySelectorAll("#rdstatus [data-k]").forEach(c => c.onclick = () => { $("#rdq").value = c.dataset.k; readerOpen(); });
+    $("#rdstatus").innerHTML = `<h3 style="font-size:15px;margin:6px 0">Papers with notes</h3>` + keys.map(k => `<div class="card" style="cursor:pointer;padding:10px 14px" data-k="${esc(k)}" data-pdf="${esc(counts[k].pdf_path || "")}"><b>${esc(counts[k].title || k)}</b> <span class="meta">${counts[k].count} notes${counts[k].pdf_path ? " · PDF" : ""}</span></div>`).join("");
+    document.querySelectorAll("#rdstatus [data-k]").forEach(c => c.onclick = () => { const pdf = c.dataset.pdf; $("#rdq").value = pdf || c.dataset.k; readerOpen(pdf || undefined); });
   } catch (e) {}
 }
 async function readerOpen(pdfPath) {

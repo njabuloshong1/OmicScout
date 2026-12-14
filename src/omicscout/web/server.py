@@ -463,7 +463,11 @@ def make_handler(app: App):
                     self.end_headers()
                     return self.wfile.write(data)
                 if url.path == "/api/marks/papers":
-                    return self._json(app.catalog.papers_with_marks())
+                    out = {}
+                    for k, n in app.catalog.papers_with_marks().items():
+                        pp = app.catalog.get_paper(k)
+                        out[k] = {"count": n, "title": pp.title if pp else k, "pdf_path": pp.pdf_path if pp else ""}
+                    return self._json(out)
                 if url.path == "/api/vocab":
                     from .. import vocab
                     return self._json({"species": list(vocab.SPECIES), "tissues": list(vocab.TISSUES),
