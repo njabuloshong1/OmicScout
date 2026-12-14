@@ -105,7 +105,8 @@ def main(argv: Optional[list] = None) -> int:
             return str(path)
 
     holder["window"] = webview.create_window(f"OmicScout {__version__}", url, width=1440, height=920,
-                                             min_size=(900, 600), js_api=Api())
+                                             min_size=(900, 600), js_api=Api(),
+                                             text_select=True)  # pywebview blocks selecting text by default
     webview.start()
     httpd.shutdown()
     return 0
